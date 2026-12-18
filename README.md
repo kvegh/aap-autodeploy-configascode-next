@@ -903,6 +903,8 @@ identity and credentials out of configuration as code (CaC), managed
 inventory and the CMDB. It can read shared deployment definitions and
 deploy managed AAPs. Those targets still follow the normal managed process.
 The temporary AAP needs only the capabilities required for that work.
+The setup computer must reach the VM directly by its existing DNS name
+over SSH and HTTPS. Verify the TLS certificate before sending credentials.
 
 Use the existing host name and trusted HTTPS connection. From Scratch
 does not configure DNS or a reverse proxy. The temporary VM receives no

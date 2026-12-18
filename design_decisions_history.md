@@ -1,6 +1,18 @@
 # Design decisions history
 
+## Direct access to the temporary VM and TRA-dev controller selection — recorded 2026-12-18 06:59 CET
+
+The user confirmed direct SSH and HTTPS access by the existing VM name.
+The setup computer needs no hypervisor route or proxy. The temporary AAP
+requires no DNS changes, CaC record or CMDB entry. Test the connection and
+certificate during deployment. This decision does not verify a live VM.
+
+The user confirmed that TRA-dev must use the AAP running its deployment
+job for MCP. This avoids a fixed production address or the address of an
+upstream controller. Implementation and guest verification are separate.
+
 ## Use the recorded AAP hostname for deployment — recorded 2026-12-18 06:56 CET
+Implementation 66e2b2c432ed14a9a2874933b7050242f90a9bfe on the standalone-bootstrap-jpyi branch.
 
 Version 1.23.0 integrates the verified inventory and CMDB changes from
 the unified VM branch. This supersedes reading a separate zone at launch.
