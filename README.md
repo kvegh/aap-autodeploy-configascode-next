@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.2** is in development. We are porting AutoDeploy stage by
+Version **1.19.3** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -315,6 +315,27 @@ Git inventory before registration. A matching existing definition is reused
 and freshly synchronized. A conflicting definition or unmatched owner stops
 before VM changes. Check the saved profile against the selected hypervisor
 before launch. Source publication does not change the private profile.
+
+For a new registration, the authenticated deploying AAP supplies the
+version in `tra-dev-vNN`. Use that name for the shared inventory, libvirt
+domain, disk, DHCP reservation, OS setup and proxy guest lookup. The proxy
+login filename uses the same name. The encrypted profile, Setup and the
+dedicated CCNG inventory keep the logical name `tra-dev`. The guest keeps
+`tra-dev.<internal-domain>` as its hostname, its original IP and MAC and
+its existing Git keys. The public CCNG address keeps its own version.
+
+A repeat can reuse a matching version or the original unversioned guest.
+The RHEL role checks the existing disk path and MAC before reuse.
+A conflicting registration or domain stops provisioning. If the original
+inventory entry remains after the domain disappears, reconcile that
+declaration before a fresh deployment. This change performs no migration.
+The single-guest limit still applies.
+
+Check version selection and the domain collision rules offline with
+`ansible-playbook -i localhost, tests/check-tra-dev-profile.yml tests/check-tra-dev-domain.yml tests/check-tra-dev-edge.yml`.
+The fixtures simulate the inventory and libvirt responses. Expect zero
+unhandled failures. Confirm the domain name and guest hostname separately
+during an authorized fresh deployment.
 
 Use case selection and VM preparation share the same development profile
 loader. It checks allowed guest field names before resolving references to

@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Version new TRA-dev domains by deploying AAP — 2026-12-18 08:05 CET
+
+The user requested the AAP version in the libvirt domain name and limited
+the change to code. Version 1.19.3 uses the existing inventory name as the
+domain name for new registrations. The authenticated Gateway supplies
+the version. An explicit guest FQDN preserves the original hostname.
+The proxy and shared VM jobs use the same inventory name. Setup and CCNG
+retain the logical guest and existing encrypted profile.
+
+A live rename or an automatic replacement could affect an existing guest
+with the same fixed IP and MAC. Preserve matching legacy guests and stop
+on stale or competing identities. Offline checks cover new versions,
+repeated use, profile mismatches, proxy login paths and domain conflicts.
+No live migration or deployment is part of this source change.
+Implementation commit and publication are pending.
+
 ## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
 
 Guest setup and protected login selection passed. The file check failed

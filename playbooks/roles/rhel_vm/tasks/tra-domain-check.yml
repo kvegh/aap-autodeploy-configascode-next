@@ -1,0 +1,18 @@
+---
+# Reuse a matching legacy domain only. Never recreate an unversioned
+# declaration left behind after retirement or a hypervisor reinstall.
+- name: Reject duplicate development domains or a stale legacy declaration
+  ansible.builtin.assert:
+    that:
+      - rhel_vm_tra_entries | length == 1
+      - rhel_vm_tra_domains in [[], [rhel_vm_tra_guest.name]]
+      - rhel_vm_tra_guest.name != 'tra-dev' or rhel_vm_tra_domains == ['tra-dev']
+    quiet: true
+
+- name: Verify the exact disk and MAC before reusing a development domain
+  ansible.builtin.assert:
+    that:
+      - ("<source file='" ~ rhel_vm_dir ~ "/" ~ rhel_vm_tra_guest.name ~ ".qcow2'") in rhel_vm_tra_xml.get_xml
+      - ("<mac address='" ~ rhel_vm_tra_guest.mac | lower ~ "'") in rhel_vm_tra_xml.get_xml
+    quiet: true
+  when: rhel_vm_tra_guest.name in rhel_vm_tra_domains

@@ -37,6 +37,11 @@ hypervisor needs `qemu-img`, `virt-customize` (guestfs-tools) and
    packages, reboot only if `dnf needs-restarting -r` asks for it. With
    `register: false` only the wait and the growth run.
 
+For TRA-dev the role checks that only one development domain uses the
+reserved name pattern. A matching existing domain must have the expected
+primary disk path and MAC. It never creates an unversioned TRA-dev guest.
+A new `tra-dev-vNN` entry keeps the original guest hostname through `fqdn`.
+
 ## Parameters
 
 `tasks/main.yml`:
