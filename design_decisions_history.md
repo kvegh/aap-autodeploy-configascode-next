@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Use the recorded AAP hostname for deployment — recorded 2026-12-18 06:56 CET
+
+Version 1.23.0 integrates the verified inventory and CMDB changes from
+the unified VM branch. This supersedes reading a separate zone at launch.
+The temporary first AAP remains outside managed inventory and the CMDB.
+
+The user also rejected a fixed production address for the TRA-dev MCP
+client. The VM hostname change alone does not select an MCP connection.
+Endpoint selection and guest verification remain separate pending work.
+
 ## Keep the temporary AAP independent of managed DNS — recorded 2026-12-18 06:37 CET
 
 Implementation `5d67ea81ded4c2285f74f02418c0d121dde0068e` on the isolated branch.
@@ -108,6 +118,26 @@ The initial AAP cannot rely on another AAP to supply a custom job image.
 The runtime must already support the pinned collections. Its compatibility
 and fresh deployment remain unverified. The scope for subsequent installations
 and token handling on repeat runs still require decisions.
+## Store the full VM hostname in CaC and the CMDB — recorded 2026-12-18 06:53 CET
+Implementation 2bcb672016ee5530d557e6e67b3949c7ba595b2a on the unified-vm-cmdb-f0mc branch.
+
+The user chose two uses for the same fully qualified domain name (FQDN).
+The inventory configures the VM. The CMDB describes the server for other
+jobs. A reservation can precede a successful deployment. It does not prove
+that a guest is running or that DNS resolves.
+
+Stage 30 selects the VM name and evaluates the existing inventory rule.
+Save the result as vm_fqdn on the AAP host and fqdn in the CMDB.
+RHEL guest definitions save vm.fqdn. Preserve existing implicit RHEL
+defaults and avoid inventing a domain for Windows. The temporary AAP stays
+outside both records. Its use case launcher and the managed deployment
+checks read the selected AAP address from the CMDB. Reconstructing the
+address from the current zone could redirect a job after a rule change.
+
+Offline tests covered new and repeated reservations, conflicts, guest
+definitions, the TRA-dev profile, primary selection, use case assignments
+and retirement. The private comparison preserved previous settings. Rollout
+and live tests remain pending. The protected profile did not change.
 
 ## Keep the TRA-dev loader in the unified CMDB branch — 2026-12-18 05:58 CET
 

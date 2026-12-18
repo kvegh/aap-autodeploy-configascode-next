@@ -359,7 +359,7 @@ Use the already pinned [community.general.redhat_subscription](https://docs.ansi
 for registration alone, without forced replacement. Check both sources again.
 
 The RHEL fixture covers exact repository matching only. It skips host actions.
-The assignment test checks a managed target and a conflicting legacy zone.
+The assignment test checks the recorded hostname without any DNS zone input.
 The Base content test renders without a launcher zone. Live acceptance must
 verify both an unregistered and a prepared host, repeat behavior, unchanged
 network settings, no managed entry and a successful deployment to a managed AAP.
