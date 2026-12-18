@@ -25,6 +25,7 @@
         - {id: target, target: other, reject: Require an explicit}
         - {id: owner-port, port: 2223, reject: Verify that}
         - {id: owner-user, user: different, reject: Verify that}
+        - {id: owner-shadow, reject: Verify that}
         - {id: keys, key: different, reject: Verify that}
         - {id: guest-ip, guest_ip: 198.51.100.77, reject: Verify that}
         - {id: guest-user, guest_user: different, reject: Verify that}
@@ -73,15 +74,16 @@
       vcpus: 2
       memory_mib: 4096
       disk_size: 30G
+    autodeploy_access:
+      host_automation_user: automation
+      host_authorized_keys:
+        automation: [synthetic]
     tra_first:
       ansible_connection: "{{ tra_case.owner_transport | default('ssh') }}"
       ansible_host: "{{ '192.0.2.10' if tra_case.direct | default(false) else '{{ robot_expected_server_ip }}' }}"
       robot_expected_server_ip: 192.0.2.10
       ansible_port: "{{ 2222 if tra_case.direct | default(false) else '{{ host_ssh_port }}' }}"
       host_ssh_port: 2222
-      host_automation_user: automation
-      host_authorized_keys:
-        automation: [synthetic]
       images_download:
         - {dest: /opt/images/rhel-9.9-x86_64-kvm.qcow2}
       net_internal:
@@ -103,7 +105,7 @@
         ansible_host: "{{ '198.51.100.71' if tra_case.id == 'changed-destination' else '{{ vm.ip }}' }}"
         vm: "{{ tra_base_vm | combine({'memory_mib': tra_case.ram | default(4096)}) }}"
     tra_inventory:
-      first: "{{ tra_first }}"
+      first: "{{ tra_first | combine({'host_automation_user': 'different'} if tra_case.id == 'owner-shadow' else {}) }}"
       second:
         ansible_host: "{{ '192.0.2.10' if tra_case.id == 'duplicate' else '192.0.2.11' }}"
       another:

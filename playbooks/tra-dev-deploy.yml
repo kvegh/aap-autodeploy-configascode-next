@@ -55,6 +55,9 @@
         - name: Read the private inventory and encrypted profile at one revision
           ansible.builtin.import_tasks: tasks/private-repository-download.yml
 
+        - name: Read the protected Base accounts before checking the guest profile
+          ansible.builtin.import_tasks: tasks/access-inputs.yml
+
         - name: Load the protected profile and shared inventory
           ansible.builtin.import_tasks: tasks/tra-dev-load.yml
 

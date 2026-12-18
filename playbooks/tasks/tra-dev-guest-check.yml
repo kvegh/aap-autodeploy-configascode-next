@@ -6,8 +6,8 @@
     that:
       - tra_ccng_hosts | map(attribute='name') | list == [agentic_target]
       - tra_ccng_hosts[0].enabled is true
-      - tra_ccng_variables.command_center_user == 'ccng'
-      - tra_ccng_variables.command_center_shared_instructions_file == '/home/ccng/ccng-wd/AGENTS.md'
+      - tra_ccng_variables.command_center_user == autodeploy_access.tra_service_user
+      - tra_ccng_variables.command_center_shared_instructions_file == '/home/' ~ autodeploy_access.tra_service_user ~ '/ccng-wd/AGENTS.md'
       - tra_ccng_variables.ansible_connection == 'ssh'
       - tra_ccng_variables.ansible_host == agentic_guest_connection.ansible_host
       - tra_ccng_variables.ansible_port | string == agentic_guest_connection.ansible_port | string

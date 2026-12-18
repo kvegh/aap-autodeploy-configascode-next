@@ -128,6 +128,7 @@
   vars:
     agentic_target: example-dev
     agentic_guest_connection: {ansible_host: 192.0.2.88, ansible_port: 22}
+    autodeploy_access: {tra_service_user: sample-service}
     valid_ccng_host:
       name: example-dev
       enabled: true
@@ -135,8 +136,8 @@
         ansible_connection: ssh
         ansible_host: 192.0.2.88
         ansible_port: 22
-        command_center_user: ccng
-        command_center_shared_instructions_file: /home/ccng/ccng-wd/AGENTS.md
+        command_center_user: sample-service
+        command_center_shared_instructions_file: /home/sample-service/ccng-wd/AGENTS.md
   tasks:
     - name: Accept the same prepared guest
       ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-guest-check.yml
@@ -164,7 +165,7 @@
           vars:
             tra_ccng_hosts:
               - "{{ valid_ccng_host | combine({'variables': stale_settings}) }}"
-            stale_settings: "{{ valid_ccng_host.variables | replace('user: ccng', 'user: previous') }}"
+            stale_settings: "{{ valid_ccng_host.variables | replace('user: sample-service', 'user: previous') }}"
         - name: Stop if the old account was accepted
           ansible.builtin.fail:
             msg: The separate CCNG job would run as the previous account.

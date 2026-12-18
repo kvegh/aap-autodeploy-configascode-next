@@ -15,7 +15,7 @@
     fixture_profile:
       agentic_target: example-dev
       agentic_vm: {address: 192.0.2.88}
-      agentic_user: ccng
+      agentic_user: sample-service
       agentic_home: !unsafe '/home/{{ agentic_user }}'
       agentic_guest_connection:
         ansible_host: !unsafe '{{ agentic_vm.address }}'
@@ -45,6 +45,38 @@
           loop: [credentials, usecases/tra-dev/usecase-infra]
           check_mode: false
 
+        - name: Prepare an unencrypted sample to verify the Vault requirement
+          ansible.builtin.copy:
+            src: fixtures/access.yml
+            dest: "{{ fixture_root.path }}/credentials/access.yml"
+            mode: "0600"
+          check_mode: false
+
+        - name: Require rejection of readable account data
+          block:
+            - name: Attempt to load the plaintext sample
+              ansible.builtin.import_tasks: ../playbooks/tasks/access-inputs.yml
+              vars:
+                cac_scratch: {path: "{{ fixture_root.path }}"}
+
+            - name: Fail if access settings were accepted without encryption
+              ansible.builtin.fail:
+                msg: The loader accepted unencrypted account settings.
+          rescue:
+            - name: Verify the loader stopped before exposing account settings
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Require a whole-file Vault document for account settings'
+                  - autodeploy_access is undefined
+
+        - name: Write encrypted access data outside the synthetic inventory
+          ansible.builtin.copy:
+            content: "{{ lookup('ansible.builtin.file', 'fixtures/access.yml') | ansible.builtin.vault('fixture-password') }}"
+            decrypt: false
+            dest: "{{ fixture_root.path }}/credentials/access.yml"
+            mode: "0600"
+          check_mode: false
+
         - name: Write only synthetic encrypted profile inputs
           ansible.builtin.copy:
             content: "{{ fixture_profile | to_nice_yaml | ansible.builtin.vault('fixture-password') }}"
@@ -64,8 +96,11 @@
             that:
               - tra_profile.agentic_ssh_private_key == 'synthetic-key-material'
               - tra_profile.agentic_guest_connection.ansible_host == '192.0.2.88'
-              - tra_profile.command_center_user == 'ccng'
-              - tra_profile.command_center_shared_instructions_file == '/home/ccng/ccng-wd/AGENTS.md'
+              - tra_profile.command_center_user == 'sample-service'
+              - tra_profile.command_center_shared_instructions_file == '/home/sample-service/ccng-wd/AGENTS.md'
+              - autodeploy_access.host_vm_key_owner == 'sample-owner'
+              - autodeploy_access.aap_base_user == 'sample-base'
+              - host_vm_key_owner is undefined
               - usecase_stages == ['usecase-infra']
 
         - name: Write a synthetic profile with an obsolete service account

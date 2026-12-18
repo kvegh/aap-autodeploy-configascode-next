@@ -58,14 +58,15 @@
     - name: Verify that the shared jobs use the profile connections and authorized keys
       ansible.builtin.assert:
         that:
+          - tra_owner.keys() | intersect(autodeploy_access.keys()) | length == 0
           - tra_owner.ansible_connection | default('ssh') in ['ssh', 'ansible.builtin.ssh']
           - tra_owner_port | string is match('^[1-9][0-9]{0,4}\Z') and tra_owner_port | int <= 65535
           - agentic_hypervisor_connection.ansible_port | string == tra_owner_port | string
-          - agentic_hypervisor_connection.ansible_user == tra_owner.host_automation_user
-          - tra_owner.ansible_user | default(tra_owner.host_automation_user) == tra_owner.host_automation_user
-          - rhel_vm_user == tra_owner.host_automation_user
+          - agentic_hypervisor_connection.ansible_user == autodeploy_access.host_automation_user
+          - tra_owner.ansible_user | default(autodeploy_access.host_automation_user) == autodeploy_access.host_automation_user
+          - rhel_vm_user == autodeploy_access.host_automation_user
           - rhel_vm_user_keys is sequence and rhel_vm_user_keys is not string and rhel_vm_user_keys | length > 0
-          - rhel_vm_user_keys == tra_owner.host_authorized_keys[rhel_vm_user]
+          - rhel_vm_user_keys == autodeploy_access.host_authorized_keys[rhel_vm_user]
           - agentic_guest_connection.ansible_host == agentic_vm.ip
           - agentic_guest_connection.ansible_user == rhel_vm_user
           - agentic_guest_connection.ansible_port | string == '22'
@@ -82,6 +83,7 @@
           - agentic_target not in vm_catalog.get('windows_vms', {}).get('hosts', [])
           - agentic_target not in vm_catalog.get('linux_vms', {}).get('hosts', [])
           - agentic_target not in vm_catalog.hypervisors.hosts
+          - tra_guest.keys() | intersect(autodeploy_access.keys()) | length == 0
           - tra_guest.vm_os == 'rhel' and tra_guest.vm_hypervisor == tra_owner_name
           - tra_guest.vm == tra_vm
           - tra_guest.ansible_connection | default('ssh') in ['ssh', 'ansible.builtin.ssh']

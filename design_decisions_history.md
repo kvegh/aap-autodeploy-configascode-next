@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Protect account names in Git — recorded 2026-12-18 09:27 CET
+
+The user chose Vault encryption for Git readers and allowed ordinary AAP
+inventory visibility. Version 1.20.1 uses the existing CaC Vault credential
+to load one encrypted access file outside the Git inventory. This keeps
+literal key maps intact and avoids adding a credential to source sync.
+Stages 60 and 70 read the Base account directly. The matching private
+configuration supplies the inventory variables to later jobs. TRA-dev
+checks the profile and CCNG inventory against the protected service owner.
+Synthetic checks cover the encrypted loader, profile and conflict guards.
+Live inventory sync, new guest access and standalone integration still need
+verification. Publication and the implementation commit ID are pending.
+
 ## Add hypervisor access when creating RHEL guests — recorded 2026-12-18 08:42 CET
 
 The user requested one dedicated Ed25519 pair under the personal account

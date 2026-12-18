@@ -1,16 +1,33 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.20.0** is in development. We are porting AutoDeploy stage by
+Version **1.20.1** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 
+## Account settings in private configuration 1.20.1
+
+Encrypt the entire private `credentials/access.yml` file with the existing
+CaC Vault credential. Keep its fields outside the Git inventory. The
+[sample](tests/fixtures/access.yml) shows the required structure with
+synthetic values. Use literal values for the account names and key map.
+
+Stages 60 and 70 load the file into `autodeploy_access` before using the
+Base login. Stage 70 applies the approved fields as AAP inventory variables.
+Names are visible to AAP inventory readers. The Git inventory source has
+no Vault credential. On an existing deploying AAP, refresh the Base
+configuration before running jobs that need these variables. Stages 10–52
+and VM provisioning require the populated AAP inventory.
+
+Before rollout, verify an inventory sync preserves the settings. Repeat
+the sync and check that Git data still updates and no account field
+appears in both sources. These live checks and the separate From Scratch
+integration remain pending.
+
 ## Hypervisor access to new RHEL guests
 
-Supply `host_vm_key_owner` from protected configuration. Select one existing
-personal account in `host_users` with wheel membership. The user requires
-Vault encryption of account names. The private configuration and job
-bindings are pending. Do not deploy this branch before they are ready.
+Set `host_vm_key_owner` to an existing personal account in `host_users`
+with wheel membership.
 **Deploy defined VMs** keeps the configured automation keys.
 It also authorizes the public key from the selected account's
 `~/.ssh/ansible-id_ed25519` pair. The private key stays on that hypervisor.
@@ -51,9 +68,10 @@ Repeat deployment and confirm that the key fingerprint stays the same.
 ## TRA service account
 
 Use Setup 0.9.0 with the protected administrator settings for new guests.
-Private configuration 1.19.1 alone lacks those settings. The protected
-profile and the dedicated CCNG inventory must select the same service
-account and workspace.
+The TRA-dev import, preflight, alignment and deployment read the same
+encrypted access file. The protected profile and the dedicated CCNG
+inventory must match `tra_service_user` and its workspace. The CCNG
+job does not need the access file for this check.
 The SSH user remains separate. Update the use case definitions before launch.
 A stale account stops deployment. Existing services and user data require
 a separate migration. This branch has no live deployment results.
@@ -437,9 +455,11 @@ workflow and executes the public Hub contract in check mode without API writes.
 
 The real profile-loader regression is `tests/check-tra-dev-inputs.yml`.
 It uses only synthetic encrypted data. Supply a temporary Vault password
-file containing `fixture-password` with `--vault-password-file`; remove that
-file after the test. Expect no unhandled failures. The tests reject a different service account and stale inventory. This verifies that shared
-Vault variable references resolve before the protected profile is rendered.
+file containing `fixture-password` with `--vault-password-file`. Remove that
+file after the test. Expect no unhandled failures. The tests check the
+encrypted Base login and key owner, and reject plaintext account data,
+conflicting inventory fields and a different service account. They also
+check that shared Vault references resolve before rendering the profile.
 
 For an authorized live test, deploy the use case and verify the prerequisite
 workflow starts automatically. Verify the selected VM, both workflow jobs
