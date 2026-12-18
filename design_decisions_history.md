@@ -16,8 +16,10 @@ across later deployments prevents an unrelated guest from renaming its
 owner. The DNS and inventory identities stay stable. Existing guests
 remain unchanged by the creation role. Offline checks passed
 for simultaneous requests, reuse, unsafe or incomplete pairs, mismatches,
-key restrictions, owner refusal, versioned guests and strict lint. The source
-change awaits publication and live verification.
+key restrictions, owner refusal, versioned guests and strict lint. Live verification of this new source is pending.
+
+Implementation 7054d4843078c09f3c6443521af665681fd8c276 was verified on branch
+tra-ssh-access-wx3i. The SSH setup and hostname checks passed offline.
 
 ## Enforce the shared TRA account — recorded 2026-12-18 08:30 CET
 
