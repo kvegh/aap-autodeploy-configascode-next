@@ -10,6 +10,8 @@ two sync implementations. Old pins stay until a separate cleanup decision.
 The paired AIOps private stage supplies only the lists. The change remains
 on the additive-hub-yfif branch. Target selection and live testing are separate.
 
+Implementation `e20014659d0c64da6825c27a1ba709718adf4e0b` was verified on `additive-hub-yfif`.
+
 ## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
 
 The user approved private Vault storage and a dedicated AAP credential for
