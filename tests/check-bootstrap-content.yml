@@ -37,10 +37,13 @@
       vars:
         dir_orgs_vars: "{{ cac_scratch.path }}/aap-content/usecase-deployer"
 
-    - name: Check that seven Base jobs and both inventories loaded
+    - name: Check that nine Base jobs and both inventories loaded
       ansible.builtin.assert:
         that:
-          - controller_templates | length == 7
+          - controller_templates | length == 9
+          - controller_templates | map(attribute='name') | unique | length == 9
+          - "'Publish DNS A record' in controller_templates | map(attribute='name')"
+          - "'Publish HTTPS reverse proxy' in controller_templates | map(attribute='name')"
           - controller_inventories | length == 2
           - controller_projects | length == 2
           - controller_projects | map(attribute='default_environment') | unique | list == ['ee-proj-aap-cac']

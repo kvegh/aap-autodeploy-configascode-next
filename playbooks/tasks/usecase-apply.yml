@@ -32,6 +32,7 @@
     apply:
       no_log: true
 
+# Inspect only declared resource types. Guest values may need a later job environment.
 # Dispatch tests for defined variables. Restrict it to populated types.
 - name: Identify the resources supplied by this stage
   ansible.builtin.set_fact:

@@ -24,22 +24,32 @@ Evidence keys used below:
 | Key | Repository source and inspected behavior |
 | --- | --- |
 | Entry | `playbooks/configure-aap-from-scratch.yml`: localhost/local/no-become, hidden unsafe password prompt, input guard, temporary download, two shared task imports, unconditional cleanup after normal task failures. |
-| Inputs | `playbooks/tasks/bootstrap-inputs.yml`: explicit DNS/admin, managed-variable refusal, TLS, protected local Git and Vault inputs. `bootstrap-checkout.yml` requires eight private paths after download. |
+| Inputs | `playbooks/tasks/bootstrap-inputs.yml`: explicit DNS/admin, managed-variable refusal, TLS, protected local Git and Vault inputs. `bootstrap-checkout.yml` requires seven private paths after download. |
 | Platform | `playbooks/60-aap-platform-config.yml` and `playbooks/tasks/aap-platform-config.yml`: login, tokens, subscription, filetree reader and dispatch. |
 | Base | `playbooks/70-aap-base-content-config.yml` and `playbooks/tasks/aap-base-content-config.yml`: credential reset, bounded reader and dispatch, content sync, shared image guard, labels and deployed checks. `tests/check-bootstrap-base.yml` supplies synthetic platform facts. |
 | Checkout | `playbooks/tasks/private-repository-download.yml`: supplied local checkout is preserved; only the other branch downloads. |
 | Labels | `playbooks/tasks/project-label-add.yml`, `project-label-inventories.yml`: append-once preprocessing and organization-bound association. |
 | AutoDeploy content | `playbooks/tasks/bootstrap-autodeploy.yml`: restricts selection to aap_autodeploy/aap-content, resets prior reader resources, reuses usecase-stages/usecase-apply. `usecase-apply.yml` excludes launch dispatcher roles and guards explicit prerequisite launches by usecase-infra; application is skipped in check mode. Stage 70 calls it only for standalone after Base checks. |
 | Tests | `tests/check-bootstrap-inputs.yml`: valid input plus expected target/version/credential-file refusals. `tests/tasks/check-deployed-base.yml`: supported read-only Controller queries and object assertions. |
-| Content fixture | `tests/check-bootstrap-content.yml`: check-mode production reader/reset path, seven Base templates/two inventories followed by AutoDeploy-only lists, own labels, no remaining inventory/source definitions and selected EE bindings. Source inspection is not an execution result. |
+| Content fixture | `tests/check-bootstrap-content.yml`: check-mode production reader/reset path, nine Base templates/two inventories followed by AutoDeploy-only lists, own labels, no remaining inventory/source definitions and selected EE bindings. Source inspection is not an execution result. |
 | Dependencies | `collections/requirements.yml`: exact controller 4.8.11, CoP 4.11.1/extended 4.13.1; platform/hub are transitive dependencies. |
 | Decisions | `design_decisions_history.md`: “Purpose of the standalone AAP configuration” and 2026-12-15 local-path retention support first-installation entry and shared-stage reuse. |
 
-Worktree base HEAD observed: `068b829fe94e9bc1f6e3be2c2fc4a6f11190aa20`.
-The original draft hashes no longer describe the working tree. Record the
-final revision and its verified private counterpart when published.
+The standalone integration starts at b03306e and private b1699f1.
+It includes the shared job definitions and checks from public 9dce82a
+and private 2365a2e. The earlier counts below describe the previous
+seven-job fixture. See the decision history for the integration revisions.
 
 ## Current evidence and limits
+
+Standalone 1.24.1 on 2026-12-18 CET passed the combined offline Base and
+content check (288 OK) and managed Base check (34 OK). The stage test
+passed with 461 OK and two expected refusals. The Base definitions include
+both publication jobs. No launch occurred. Strict lint passed 15 files.
+The paired configuration passed 50 platform and 45 VM checks for each
+of managed, standalone first and repeat inputs. The temporary host
+installation and real HTTPS trust remain unverified. These checks cover
+the shared definitions only. The older evidence follows.
 
 1. Platform creates tokens only for an empty standalone set. It inspects
    scoped Gateway metadata and four local credentials before a repeat. Base

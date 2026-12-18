@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Align standalone verification with the shared Base jobs — 2026-12-18 08:14 CET
+
+The approved DNS and HTTPS jobs belong to Base. Standalone 1.24.1
+provides both jobs for managed targets. Neither runs on the temporary
+AAP during setup. Keep the existing pinned job environment and the Base
+DNS credential. The earlier seven-job check would miss both definitions.
+This integration changes no live controller or guest.
+
 ## Keep standard Base Git credentials — recorded 2026-12-18 07:16 CET
 
 The user confirmed that Base creates the same Git credentials for every
@@ -186,6 +194,59 @@ Local checks passed for the encrypted profile, TRA-dev job settings,
 use-case assignment and VM registration and retirement. Syntax checks
 passed for four entry points. Strict production lint passed on 15 files.
 Live migration, template updates and functional tests remain pending.
+## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
+
+Guest setup and protected login selection passed. The file check failed
+because the delegated connection could not resolve the controller's
+profile address. Version 1.19.2 binds the validated connection to a
+job-local host before delegation. It retains strict key checks and does
+not add inventory records or grant the proxy job Vault access.
+Implementation 09d5e06427730cc238bf9e8342bdeca034c0006b is verified on main. Live verification is pending.
+
+## Keep guest settings deferred during stage discovery — 2026-12-18 07:46 CET
+
+The source controller failed during resource discovery with the protected
+guest profile. An offline run reproduced the same failure. Use the existing
+standalone reader change from fe1b04c. It selects declared resource names
+before resolving their values. This avoids evaluating unrelated settings
+and keeps the normal stage checks and protected logging in place.
+Version 1.19.1. Implementation d457eb893585e23079337dbc31decd5cb443118a is verified on main. Live verification is pending.
+
+## Share DNS and HTTPS in Base and keep TRA-dev connections explicit — recorded 2026-12-18 07:40 CET
+
+The user requested shared Base jobs for DNS, nginx and Certbot. The
+approved split keeps the generic jobs independent of TRA-dev credentials.
+Use the inventory owner for both jobs. Reuse stage 11 for one A record
+and wait for public DNS before certificate issuance. Reuse the existing
+Certbot account and nginx configuration. Keep login selection in the
+TRA-dev parent with its existing credentials. This avoids granting the
+generic proxy job access to the central encrypted password list.
+
+The deploying AAP supplies the required MCP endpoint and service version.
+Make Linux and Zabbix separate choices so that neither connection is
+required for the default deployment. Preserve recognized connections on
+repeat runs. Other AAP endpoints remain separate work.
+
+The exact decision time is unknown. Version 1.19.0 is a source change.
+Implementation c3e68bfba03a6b903e5a3d44a65fa417bbb2ff16 is verified on main. Live verification is pending.
+
+## Select the local AAP for TRA-dev MCP access — 2026-12-18 07:04 CET
+Implementation 6b4d7c4dac6e07478ecd33393c5725e25f9addd3 verified on main. Live acceptance is separate.
+
+The user requires MCP access from TRA-dev to the AAPs in use. Start with
+the AAP running the VM job. The public route to its MCP port failed.
+The private address worked with the AutoDeploy CA. Reuse the authenticated
+Gateway identity, inventory rule and guest owner to select that address
+before registration. This avoids a fixed installation name or a new
+controller query. Stop on an inventory mismatch. Leave certificate checks
+enabled. Only the nested Setup command receives the URL and multiline CA.
+The protected profile reads the existing job token from its inherited
+environment. This avoids copying the token into command arguments.
+
+The 1.18.4 caller passed syntax checks. Two synthetic selections passed
+and seven mismatches stopped at the expected checks. The tests verify
+the endpoint path and CA line breaks. Live Setup and MCP acceptance remain
+pending. Discovery of additional controllers is outside this change.
 
 ## Resolve guest profile references during TRA-dev selection — 2026-12-17 23:59 CET
 

@@ -15,6 +15,7 @@
     vaulted_controller_credentials_red_hat_subscription_activation_key: sample
     vaulted_controller_credentials_red_hat_subscription_org_id: sample
     vaulted_github_token_aap_autodeploy_configascode_secrets: sample
+    vaulted_controller_credentials_godaddy_dns_api_token: sample
     vaulted_linux_login: sample
     vaulted_windows_login: sample
   tasks:
@@ -39,6 +40,7 @@
           - aap_organizations | length == 1 and hub_collection_remotes | length == 1
           - "'Automation Hub community' not in controller_credentials | map(attribute='name')"
           - "'AutoDeploy - AAP API' in controller_credentials | map(attribute='name')"
+          - controller_credentials | selectattr('name', 'equalto', 'AutoDeploy - GoDaddy DNS') | list | length == 1
           - >-
             base_roles | map(attribute='role') | list ==
             ['hub_ee_repository', 'hub_collection_repository', 'controller_credential_types',
