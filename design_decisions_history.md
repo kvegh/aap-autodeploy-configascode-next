@@ -2,6 +2,11 @@
 
 ## Keep the temporary AAP independent of managed DNS — recorded 2026-12-18 06:37 CET
 
+Implementation `5d67ea81ded4c2285f74f02418c0d121dde0068e` on the isolated branch.
+The offline checks passed for the survey, Base content without a zone,
+target lookup and repository ID matching. Host registration and the
+full installation from RHEL remain unverified.
+
 The user excluded reverse proxy setup, DNS changes and CaC or CMDB entries
 for the temporary AAP. Keep the existing VM network and address. The user
 approved RHEL registration only when package sources are missing. Red Hat
