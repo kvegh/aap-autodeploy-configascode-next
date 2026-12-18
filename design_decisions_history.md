@@ -14,7 +14,8 @@ with the same fixed IP and MAC. Preserve matching legacy guests and stop
 on stale or competing identities. Offline checks cover new versions,
 repeated use, profile mismatches, proxy login paths and domain conflicts.
 No live migration or deployment is part of this source change.
-Implementation commit and publication are pending.
+Implementation fbf0bf480065c19a635635c1388540b2f5f2e204 was verified on
+the isolated tra-dev-domain-jofq branch. It has not been merged or deployed.
 
 ## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
 
