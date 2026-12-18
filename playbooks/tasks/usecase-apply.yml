@@ -69,9 +69,19 @@
 - name: Add the project label to declared templates and schedules
   ansible.builtin.import_tasks: project-label-add.yml
 
-- name: Prepare the development collection only on explicit selection
-  ansible.builtin.include_tasks: tra-dev-hub.yml
-  when: usecase_name | default('') == 'tra-dev' and usecase_stage == 'usecase-infra'
+- name: Keep shared Hub sources outside ordinary project dispatch
+  when: usecase_name | default('') in ['tra-dev', 'aiops_selfhealing']
+  block:
+    - name: Reject project declarations that would replace shared Hub settings
+      ansible.builtin.assert:
+        that:
+          - usecase_resources | intersect(['hub_collection_remotes', 'hub_collection_repositories']) | length == 0
+        quiet: true
+        fail_msg: Supply only the selected collection lists in usecase-infra/hub_requirements.
+
+    - name: Prepare collections only in the selected prerequisite stage
+      ansible.builtin.include_tasks: usecase-hub.yml
+      when: usecase_stage == 'usecase-infra'
 
 - name: Apply the stage before starting any external prerequisites
   when: not ansible_check_mode

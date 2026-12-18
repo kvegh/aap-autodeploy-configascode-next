@@ -1,0 +1,60 @@
+---
+# The two projects select their own pins. Base owns the repositories,
+# remote URLs, authentication and dependency settings.
+- name: Keep the existing TRA-dev template and credential checks
+  ansible.builtin.include_tasks: tra-dev-hub.yml
+  when: usecase_name == 'tra-dev'
+
+- name: Read the AIOps requirements from its private prerequisite stage
+  when: usecase_name == 'aiops_selfhealing'
+  block:
+    - name: Require both regular manifest files inside the selected project
+      ansible.builtin.assert:
+        that:
+          - manifest is file and manifest | realpath == manifest
+        quiet: true
+      vars:
+        manifest: "{{ dir_orgs_vars }}/hub_requirements/{{ item }}.yml"
+      loop: [rh-certified, community]
+
+    - name: Read only the AIOps community collection list
+      ansible.builtin.include_vars:
+        file: "{{ dir_orgs_vars }}/hub_requirements/community.yml"
+        name: community_manifest
+
+    - name: Read only the AIOps certified collection list
+      ansible.builtin.include_vars:
+        file: "{{ dir_orgs_vars }}/hub_requirements/rh-certified.yml"
+        name: certified_manifest
+
+    - name: Require nonempty exact collection lists before any Hub change
+      ansible.builtin.assert:
+        that:
+          - item.keys() | list == ['collections']
+          - item.collections is sequence and item.collections is not string and item.collections is not mapping
+          - item.collections | length > 0
+        quiet: true
+      loop: ["{{ certified_manifest }}", "{{ community_manifest }}"]
+
+    - name: Require only collection names and exact releases
+      ansible.builtin.assert:
+        that:
+          - item is mapping and item.keys() | sort == ['name', 'version']
+          - item.name is string and item.name is match('^[a-z0-9_]+[.][a-z0-9_]+\Z')
+          - item.version is string and item.version is match('^[0-9]+[.][0-9]+[.][0-9]+\Z')
+        quiet: true
+      loop: "{{ certified_manifest.collections + community_manifest.collections }}"
+
+- name: Prepare the selected Hub sources before project synchronization
+  ansible.builtin.include_tasks:
+    file: usecase-hub-source.yml
+    apply:
+      no_log: true
+  loop: "{{ ['community'] if usecase_name == 'tra-dev' else ['rh-certified', 'community'] }}"
+  loop_control:
+    loop_var: hub_source
+  vars:
+    hub_pins: >-
+      {{ tra_manifest.collections if usecase_name == 'tra-dev' else
+         (certified_manifest.collections if hub_source == 'rh-certified' else community_manifest.collections) }}
+  when: not ansible_check_mode

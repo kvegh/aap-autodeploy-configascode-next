@@ -1,0 +1,130 @@
+---
+- name: Check additive Hub operations without contacting a server
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    hub_source: rh-certified
+    hub_pins:
+      - {name: ansible.utils, version: 6.1.1}
+      - {name: ansible.netcommon, version: 8.8.0}
+    existing:
+      - {name: ansible.utils, version: 6.0.0}
+      - {name: ansible.platform, version: 2.6.1}
+    hub_remote:
+      name: rh-certified
+      url: https://console.redhat.com/api/automation-hub/content/published/
+      pulp_href: /api/galaxy/pulp/api/v3/remotes/ansible/collection/00000000-0000-0000-0000-000000000001/
+      sync_dependencies: false
+      requirements_file: "{{ {'collections': existing} | to_json }}"
+    hub_repo:
+      name: rh-certified
+      remote: "{{ hub_remote.pulp_href }}"
+      pulp_href: /api/galaxy/pulp/api/v3/repositories/ansible/ansible/00000000-0000-0000-0000-000000000002/
+      last_sync_task: {state: completed}
+    first:
+      status: 200
+      item: "{{ hub_pins[0] }}"
+      json: {namespace: {name: ansible}, name: utils, version: 6.1.1}
+    second:
+      status: 200
+      item: "{{ hub_pins[1] }}"
+      json: {namespace: {name: ansible}, name: netcommon, version: 8.8.0}
+    partial: ["{{ first }}", {status: 404}]
+    complete: ["{{ first }}", "{{ second }}"]
+    hub_after_sync: false
+  tasks:
+    - name: Require offline check mode
+      ansible.builtin.assert:
+        that: ansible_check_mode
+
+    - name: Read both private manifests if the caller supplied a prerequisite directory
+      ansible.builtin.include_tasks: ../playbooks/tasks/usecase-hub.yml
+      vars:
+        usecase_name: aiops_selfhealing
+      when: dir_orgs_vars is defined
+
+    - name: Plan additions on a certified remote
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-plan.yml
+
+    - name: Preserve older versions and unrelated content
+      ansible.builtin.assert:
+        that: hub_merged.collections == existing + hub_pins
+
+    - name: Plan for a missing pin and a missing release
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-versions.yml
+      vars:
+        hub_versions: {results: "{{ partial }}"}
+
+    - name: Require the update before the sync
+      ansible.builtin.assert:
+        that: hub_methods == ['PATCH', 'POST']
+
+    - name: Plan when all versions are already served
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-versions.yml
+      vars:
+        hub_versions: {results: "{{ complete }}"}
+
+    - name: Save missing pins without synchronizing
+      ansible.builtin.assert:
+        that: hub_methods == ['PATCH']
+
+    - name: Model an already committed remote update
+      ansible.builtin.set_fact:
+        hub_current: "{{ hub_merged }}"
+
+    - name: Plan recovery after an interrupted sync
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-versions.yml
+      vars:
+        hub_versions: {results: "{{ partial }}"}
+
+    - name: Require just the sync
+      ansible.builtin.assert:
+        that: hub_methods == ['POST']
+
+    - name: Plan a repeat after a successful sync
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-versions.yml
+      vars:
+        hub_versions: {results: "{{ complete }}"}
+
+    - name: Require a repeat without writes
+      ansible.builtin.assert:
+        that: hub_methods == []
+
+    - name: Reject a sync that did not publish all versions
+      block:
+        - name: Check a partial post-sync result
+          ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-versions.yml
+          vars:
+            hub_versions: {results: "{{ partial }}"}
+            hub_after_sync: true
+        - name: Stop if verification accepted missing content
+          ansible.builtin.fail:
+            msg: The job would have continued with a missing release.
+      rescue:
+        - name: Check the post-sync status failure
+          ansible.builtin.assert:
+            that: ansible_failed_task.name is match('Require all version checks')
+
+    - name: Reject an incorrect Podman checksum
+      block:
+        - name: Check an altered archive
+          ansible.builtin.import_tasks: ../playbooks/tasks/usecase-hub-versions.yml
+          vars:
+            hub_pins: [{name: containers.podman, version: 1.21.2}]
+            hub_versions:
+              results:
+                - item: "{{ hub_pins[0] }}"
+                  status: 200
+                  json:
+                    namespace: {name: containers}
+                    name: podman
+                    version: 1.21.2
+                    artifact: {sha256: incorrect}
+        - name: Stop if verification accepted an altered archive
+          ansible.builtin.fail:
+            msg: Podman integrity was not verified.
+      rescue:
+        - name: Check the archive verification failure
+          ansible.builtin.assert:
+            that: ansible_failed_task.name is match('Verify each served version')

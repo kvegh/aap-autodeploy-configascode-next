@@ -1,0 +1,42 @@
+---
+- name: Require the existing additive source and a matching target repository
+  ansible.builtin.assert:
+    that:
+      - hub_remote.name == hub_source and hub_repo.name == hub_source
+      - hub_remote.pulp_href is match('^/api/galaxy/pulp/api/v3/remotes/ansible/collection/[0-9a-f-]{36}/$')
+      - hub_repo.pulp_href is match('^/api/galaxy/pulp/api/v3/repositories/ansible/ansible/[0-9a-f-]{36}/$')
+      - hub_remote.pulp_href == hub_repo.remote
+      - hub_remote.url == hub_urls[hub_source] and hub_remote.sync_dependencies is false
+      - (hub_repo.last_sync_task or {}).get('state') not in ['waiting', 'running', 'canceling']
+    quiet: true
+  vars:
+    hub_urls:
+      community: https://galaxy.ansible.com/api/
+      rh-certified: https://console.redhat.com/api/automation-hub/content/published/
+
+- name: Keep the target's existing requirements including extra versions
+  ansible.builtin.set_fact:
+    hub_current: "{{ hub_remote.requirements_file | from_yaml }}"
+
+- name: Reject malformed or unpinned requirements before a full remote sync
+  ansible.builtin.assert:
+    that:
+      - hub_current is mapping and hub_current.keys() | list == ['collections']
+      - hub_current.collections is sequence and hub_current.collections is not string and hub_current.collections is not mapping
+      - hub_current.collections | select('mapping') | length == hub_current.collections | length
+      - hub_current.collections | map(attribute='version') | reject('match', '^[0-9]+[.][0-9]+[.][0-9]+$') | length == 0
+      - hub_current.collections | map(attribute='name') | reject('match', '^[a-z0-9_]+[.][a-z0-9_]+$') | length == 0
+    quiet: true
+
+- name: Start with all existing versions in original order
+  ansible.builtin.set_fact:
+    hub_merged: "{{ hub_current }}"
+
+- name: Append each missing name and version exactly once
+  ansible.builtin.set_fact:
+    hub_merged:
+      collections: "{{ hub_merged.collections + [item] }}"
+  loop: "{{ hub_pins }}"
+  when: >-
+    hub_merged.collections | selectattr('name', 'equalto', item.name)
+      | selectattr('version', 'equalto', item.version) | list | length == 0

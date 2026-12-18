@@ -1,0 +1,84 @@
+---
+- name: Reconcile exact pins on the existing selected repository
+  no_log: true
+  vars:
+    hub_pulp: /api/galaxy/pulp/api/v3/
+    hub_index: "/api/galaxy/content/{{ hub_source }}/v3/plugin/ansible/content/{{ hub_source }}/collections/index/"
+    hub_version_url: "{{ aap_hostname }}{{ hub_index }}{{ item.name | replace('.', '/') }}/versions/{{ item.version }}/"
+    hub_gateway:
+      host: "{{ aap_hostname }}"
+      oauth_token: "{{ aap_token }}"
+      verify_ssl: true
+      expect_one: true
+      query_params:
+        name: "{{ hub_source }}"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ aap_token }}"
+        Accept: application/json
+      follow_redirects: none
+      use_netrc: false
+      validate_certs: true
+      timeout: 30
+  block:
+    - name: Read the selected remote and repository
+      ansible.builtin.set_fact:
+        hub_remote: "{{ query('ansible.platform.gateway_api', hub_pulp ~ 'remotes/ansible/collection/', **hub_gateway) | first }}"
+        hub_repo: "{{ query('ansible.platform.gateway_api', hub_pulp ~ 'repositories/ansible/ansible/', **hub_gateway) | first }}"
+
+    - name: Preserve existing exact requirements and any extra versions
+      ansible.builtin.import_tasks: usecase-hub-plan.yml
+
+    # gateway_api cannot distinguish an absent version from a denied read.
+    - name: Check each exact version in the selected Hub distribution
+      ansible.builtin.uri:
+        url: "{{ hub_version_url }}"
+        status_code: [200, 404]
+      loop: "{{ hub_pins }}"
+      register: hub_versions
+
+    - name: Verify the served artifacts and plan only necessary writes
+      ansible.builtin.import_tasks: usecase-hub-versions.yml
+      vars:
+        hub_after_sync: false
+
+    # collection_remote would also send other remote settings. The Hub
+    # sync module cannot force an additive sync with optimization off.
+    - name: Wait for each required operation on this source
+      ansible.builtin.include_tasks:
+        file: usecase-hub-action.yml
+        apply:
+          no_log: true
+      loop:
+        - method: PATCH
+          path: "{{ hub_remote.pulp_href }}"
+          body:
+            requirements_file: "{{ hub_merged | to_nice_yaml(indent=2, sort_keys=false) }}"
+        - method: POST
+          path: "{{ hub_repo.pulp_href }}sync/"
+          body:
+            remote: "{{ hub_remote.pulp_href }}"
+            mirror: false
+            optimize: false
+      loop_control:
+        loop_var: hub_action
+        label: "{{ hub_action.method }}"
+      when: hub_action.method in hub_methods
+
+    - name: Check the distribution after a sync
+      when: "'POST' in hub_methods"
+      block:
+        - name: Wait for each exact release to become available
+          ansible.builtin.uri:
+            url: "{{ hub_version_url }}"
+          loop: "{{ hub_pins }}"
+          register: hub_versions
+          until: hub_versions.status != 404
+          retries: 6
+          delay: 5
+
+        - name: Verify every released artifact
+          ansible.builtin.import_tasks: usecase-hub-versions.yml
+          vars:
+            hub_after_sync: true

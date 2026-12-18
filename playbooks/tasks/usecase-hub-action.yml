@@ -1,0 +1,39 @@
+---
+- name: Read fresh remote and repository snapshots before the operation
+  ansible.builtin.set_fact:
+    hub_snapshot: "{{ query('ansible.platform.gateway_api', hub_pulp ~ 'remotes/ansible/collection/', **hub_gateway) | first }}"
+    hub_repo_snapshot: "{{ query('ansible.platform.gateway_api', hub_pulp ~ 'repositories/ansible/ansible/', **hub_gateway) | first }}"
+
+- name: Confirm the source has not changed before the write or sync
+  ansible.builtin.assert:
+    that:
+      - hub_snapshot.name == hub_source and hub_repo_snapshot.name == hub_source
+      - hub_repo_snapshot.pulp_href == hub_repo.pulp_href and hub_repo_snapshot.remote == hub_remote.pulp_href
+      - (hub_repo_snapshot.last_sync_task or {}).get('state') not in ['waiting', 'running', 'canceling']
+      - hub_snapshot.pulp_href == hub_remote.pulp_href and hub_snapshot.url == hub_remote.url and hub_snapshot.sync_dependencies is false
+      - hub_snapshot.requirements_file | from_yaml == (hub_current if hub_action.method == 'PATCH' else hub_merged)
+    quiet: true
+
+- name: Submit one selected Hub operation and capture its task
+  ansible.builtin.uri:
+    url: "{{ aap_hostname }}{{ hub_action.path }}"
+    method: "{{ hub_action.method }}"
+    body_format: json
+    body: "{{ hub_action.body }}"
+    status_code: 202
+  changed_when: true
+  register: hub_operation
+
+- name: Require a task on the selected Hub
+  ansible.builtin.assert:
+    that: hub_operation.json.task is match('^/api/galaxy/pulp/api/v3/tasks/[0-9a-f-]{36}/$')
+    quiet: true
+
+- name: Wait for the submitted task to finish
+  ansible.builtin.uri:
+    url: "{{ aap_hostname }}{{ hub_operation.json.task }}"
+  register: hub_result
+  until: hub_result.json.state not in ['waiting', 'running', 'canceling']
+  failed_when: hub_result.json.state not in ['waiting', 'running', 'completed']
+  retries: 360
+  delay: 5

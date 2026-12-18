@@ -1,9 +1,43 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.20.0** is in development. We are porting AutoDeploy stage by
+Version **1.21.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
+
+## Shared Hub requirements
+
+Select one use case at a time on a target. Before its first project sync,
+AutoDeploy reads exact collection names and versions from the selected
+private `usecase-infra/hub_requirements/` directory. TRA-dev uses
+`community.yml`. AIOps (`aiops_selfhealing`) also uses `rh-certified.yml`.
+Pair this runtime with AIOps private configuration 0.19.0. Do not select
+earlier AIOps stages that declare replacement remotes or repositories.
+This change does not add a catalog entry or launch a use case.
+
+Base owns the remote, repository, URL and credentials. AutoDeploy appends
+only absent name and version pairs. It retains earlier versions, including
+multiple versions of one collection. It checks the served versions separately.
+If a previous sync failed after the list changed, the next run can sync
+the missing content. An unchanged, available set needs no write or sync.
+Avoid other writers during this step. The snapshot check cannot lock Hub.
+
+The supported lookup reads Hub objects. In the reviewed ansible.hub 1.1.2
+interface, collection_remote can send other settings and repository_sync
+cannot set both mirror and optimize. The protected HTTPS tasks change only
+the requirements field, request a non-mirroring sync with optimization off,
+wait for completion and verify exact releases. The version endpoint
+distinguishes a missing release from an access failure. See the
+[Red Hat repository guide](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/administer-proc_basic_repo_sync).
+
+Run `ansible-playbook -i localhost, tests/check-tra-dev-hub.yml` offline.
+Run `ansible-playbook --check -i localhost, tests/check-usecase-hub.yml`
+with `-e dir_orgs_vars=/path/to/private/usecase-infra` for the two AIOps lists.
+The offline tests passed for all four write and sync combinations, an incomplete
+release, a wrong archive digest and retention of earlier versions.
+For live verification, compare both requirement lists before and after the
+selected deployment. Check each published version and repeat the same
+selection. Expect no Hub changes on the second run. Live tests are pending.
 
 ## Base and TRA-dev ownership labels
 

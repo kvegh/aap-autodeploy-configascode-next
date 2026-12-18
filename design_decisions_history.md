@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Preserve Base requirements during use-case setup — recorded 2026-12-18 CET
+
+The user approved one additive process for AIOps and TRA-dev. The exact
+decision time is unknown. Replacing shared lists with project lists could
+drop five Base requirements. AutoDeploy 1.21.0 keeps each existing version
+and adds missing pairs through the same stage for both projects. This avoids
+two sync implementations. Old pins stay until a separate cleanup decision.
+The paired AIOps private stage supplies only the lists. The change remains
+on the additive-hub-yfif branch. Target selection and live testing are separate.
+
 ## Restrict the TRA-dev Codex login to CCNG — recorded 2026-12-18 09:13 CET
 
 The user approved private Vault storage and a dedicated AAP credential for

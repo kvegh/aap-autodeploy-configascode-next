@@ -1,0 +1,26 @@
+---
+- name: Require all version checks to finish with allowed responses
+  ansible.builtin.assert:
+    that:
+      - hub_versions.results | length == hub_pins | length
+      - hub_versions.results | map(attribute='status') | difference([200] if hub_after_sync else [200, 404]) | length == 0
+    quiet: true
+
+- name: Verify each served version and the reviewed Podman archive
+  ansible.builtin.assert:
+    that:
+      - item.json.namespace.name ~ '.' ~ item.json.name == item.item.name
+      - item.json.version == item.item.version
+      - >-
+        item.item.name != 'containers.podman' or item.item.version != '1.21.2' or
+        item.json.artifact.sha256 == '86fefb89cc86b213e7d3906068b525311ea91881369a3866616b5c109cd8d431'
+    quiet: true
+  loop: "{{ hub_versions.results | selectattr('status', 'equalto', 200) }}"
+
+# A previous run could have saved the pin without completing the sync.
+- name: Separate missing remote pins from missing distribution artifacts
+  ansible.builtin.set_fact:
+    hub_methods: >-
+      {{ (['PATCH'] if hub_merged != hub_current else []) +
+         (['POST'] if 404 in hub_versions.results | map(attribute='status') else []) }}
+  when: not hub_after_sync
