@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Enforce the shared TRA account — recorded 2026-12-18 08:30 CET
+
+The user requires every TRA installation to run CCNG as `ccng`.
+Check both the loaded profile and the host passed to the CCNG job.
+A profile default alone would permit an older inventory to select a
+different owner. Retain the SSH connection identity and the existing
+guest workflow. This is a source change only. Existing guests stay unchanged.
+
 ## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
 
 Guest setup and protected login selection passed. The file check failed

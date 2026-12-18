@@ -1,9 +1,18 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.2** is in development. We are porting AutoDeploy stage by
+Version **1.19.4** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
+
+## TRA service account
+
+Use private configuration 1.19.1 and Setup 0.8.1 together for new guests.
+The protected profile and the dedicated CCNG inventory must both select
+the shared TRA service account `ccng` and its workspace under `/home/ccng`.
+The SSH user remains separate. Update the use case definitions before launch.
+A stale account stops deployment. Existing services and user data require
+a separate migration. This branch has no live deployment results.
 
 ## Base and TRA-dev ownership labels
 
@@ -385,7 +394,7 @@ workflow and executes the public Hub contract in check mode without API writes.
 The real profile-loader regression is `tests/check-tra-dev-inputs.yml`.
 It uses only synthetic encrypted data. Supply a temporary Vault password
 file containing `fixture-password` with `--vault-password-file`; remove that
-file after the test. Expect 19 OK and no failures. This verifies that shared
+file after the test. Expect no unhandled failures. The tests reject a different service account and stale inventory. This verifies that shared
 Vault variable references resolve before the protected profile is rendered.
 
 For an authorized live test, deploy the use case and verify the prerequisite

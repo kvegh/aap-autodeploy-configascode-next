@@ -15,7 +15,7 @@
     fixture_profile:
       agentic_target: example-dev
       agentic_vm: {address: 192.0.2.88}
-      agentic_user: development
+      agentic_user: ccng
       agentic_home: !unsafe '/home/{{ agentic_user }}'
       agentic_guest_connection:
         ansible_host: !unsafe '{{ agentic_vm.address }}'
@@ -64,9 +64,35 @@
             that:
               - tra_profile.agentic_ssh_private_key == 'synthetic-key-material'
               - tra_profile.agentic_guest_connection.ansible_host == '192.0.2.88'
-              - tra_profile.command_center_user == 'development'
-              - tra_profile.command_center_shared_instructions_file == '/home/development/ccng-wd/AGENTS.md'
+              - tra_profile.command_center_user == 'ccng'
+              - tra_profile.command_center_shared_instructions_file == '/home/ccng/ccng-wd/AGENTS.md'
               - usecase_stages == ['usecase-infra']
+
+        - name: Write a synthetic profile with an obsolete service account
+          ansible.builtin.copy:
+            content: >-
+              {{ fixture_profile | combine({'agentic_user': 'previous'})
+                 | to_nice_yaml | ansible.builtin.vault('fixture-password') }}
+            decrypt: false
+            dest: "{{ fixture_root.path }}/credentials/tra-dev.yml"
+            mode: '0600'
+          check_mode: false
+          no_log: true
+
+        - name: Reject a different account even if the CCNG and TRA users agree
+          block:
+            - name: Load the obsolete profile
+              ansible.builtin.import_tasks: ../playbooks/tasks/tra-dev-profile-inputs.yml
+              vars:
+                tra_credentials: "{{ fixture_root.path }}/credentials"
+
+            - name: Stop if the obsolete account was accepted
+              ansible.builtin.fail:
+                msg: The loader accepted a different service account.
+          rescue:
+            - name: Require rejection at the service account check
+              ansible.builtin.assert:
+                that: ansible_failed_task.name == 'Require the shared TRA service account in the development profile'
 
         - name: Write a synthetic profile with a forbidden controller override
           ansible.builtin.copy:
