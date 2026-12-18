@@ -897,6 +897,10 @@ data. They check configuration independently of the live installation.
 
 ### Standalone bootstrap
 
+Use the local Git file only to download private CaC. During the normal
+Base run, the temporary AAP gets its Git credentials from encrypted CaC,
+just as every other AAP does. No extra credential step is necessary.
+
 The first AAP is a temporary deployment tool. Use the existing RHEL
 configuration on the supplied VM. The VM can run on a laptop. Keep its
 identity and credentials out of configuration as code (CaC), managed

@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Keep standard Base Git credentials — recorded 2026-12-18 07:16 CET
+
+The user confirmed that Base creates the same Git credentials for every
+AAP. The local Git file lets the setup computer download private CaC.
+Base uses the Git token defined in encrypted CaC during its normal run.
+Copying the local login into job credentials would override that definition.
+The download block and both Base Git templates already follow this rule.
+This clarification required no code change or live credential update.
+
 ## Share the execution image with the hypervisor download — recorded 2026-12-18 07:10 CET
 Implementation ba291440e4a1cf5caca3f3f473fbc816ca7b80fb verified on the isolated branch. The six entries, original pin, playbook syntax and focused lint passed offline.
 
