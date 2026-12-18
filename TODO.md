@@ -55,3 +55,12 @@ manual repair after a failed removal. No method is selected. Shared credential
 use is calculated when removal runs; an additional stored shared_by table is
 not an approved requirement. Historical code-size estimates are unverified.
 No removal implementation or live operation is resumed.
+
+## Separate CA for the temporary AAP
+
+Future improvement, deferred on 2026-12-18. Consider using a separate
+certificate authority for From Scratch. The temporary VM would then need
+only its own signing key for its services. The setup computer would need
+a verified copy of that CA's public certificate. Check direct Gateway
+and Hub access, including a repeat installation. Review access to the
+shared key in jobs that deploy managed AAPs separately.

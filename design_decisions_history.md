@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Share the AutoDeploy CA for the demo — recorded 2026-12-18 08:22 CET
+
+The user accepted the managed installer’s CA approach for the temporary
+AAP to keep demo setup simple. A temporary VM with the shared signing
+key could issue certificates trusted by other systems. A separate CA
+would limit that risk but requires a separate trust step. The user
+deferred that improvement. Keep direct HTTPS verification and the
+existing Vault source. No DNS, reverse proxy, CaC host or CMDB entry
+is required for this VM. This records the decision only. No signing key
+was transferred and no installer change was deployed.
+
 ## Align standalone verification with the shared Base jobs — 2026-12-18 08:14 CET
 Implementation 01bb208e060b432dc5598611120861636b2092bf verified on the isolated standalone-bootstrap-jpyi branch.
 

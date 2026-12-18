@@ -1018,6 +1018,13 @@ The temporary AAP needs only the capabilities required for that work.
 The setup computer must reach the VM directly by its existing DNS name
 over SSH and HTTPS. Verify the TLS certificate before sending credentials.
 
+For the demo, the agreed installer design uses the existing AutoDeploy
+certificate authority (CA) to sign the temporary AAP service certificates.
+The setup computer must trust the public CA certificate and check the VM
+name. The installer will need the shared signing key on the temporary VM.
+This extends trust to that VM. See the [future CA improvement](TODO.md#separate-ca-for-the-temporary-aap).
+The standalone installer integration and live HTTPS test are still pending.
+
 Use the existing host name and trusted HTTPS connection. From Scratch
 does not configure DNS or a reverse proxy. The temporary VM receives no
 managed version, inventory record, per-VM CaC file or CMDB assignment.
