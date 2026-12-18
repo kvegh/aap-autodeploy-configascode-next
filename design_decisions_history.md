@@ -1,6 +1,7 @@
 # Design decisions history
 
 ## Share the execution image with the hypervisor download — recorded 2026-12-18 07:10 CET
+Implementation ba291440e4a1cf5caca3f3f473fbc816ca7b80fb verified on the isolated branch. The six entries, original pin, playbook syntax and focused lint passed offline.
 
 The user selected Google Drive for both installation paths. Reuse the
 hypervisor download list and its existing missing-file and checksum checks.
