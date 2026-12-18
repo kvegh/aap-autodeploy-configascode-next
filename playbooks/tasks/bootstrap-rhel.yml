@@ -1,0 +1,97 @@
+---
+# Run only on the supplied RHEL VM, with become. The private checkout stays
+# on the runner. Do not run the managed disk, upgrade, network or reboot tasks.
+- name: Check package access for the temporary AAP
+  when: not ansible_check_mode
+  environment:
+    LC_ALL: C
+  vars:
+    bootstrap_repo_ids: "{{ aap_bootstrap_repositories | default(standard_repos) }}"
+    standard_repos:
+      - "rhel-{{ ansible_facts.distribution_major_version }}-for-{{ ansible_facts.architecture }}-baseos-rpms"
+      - "rhel-{{ ansible_facts.distribution_major_version }}-for-{{ ansible_facts.architecture }}-appstream-rpms"
+  block:
+    - name: Require one supplied RHEL VM
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version == '9'
+          - aap_from_scratch is true
+          - bootstrap_repo_ids is sequence and bootstrap_repo_ids is not string and bootstrap_repo_ids is not mapping
+          - bootstrap_repo_ids | unique | length == 2
+          - bootstrap_repo_ids | length == 2
+          - bootstrap_repo_ids | reject("match", "^[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$") | length == 0
+        quiet: true
+
+    # The dnf module cannot test each enabled source with skip_if_unavailable
+    # disabled. See ../../docs/standalone-review.md#rhel-package-access.
+    - name: List enabled repositories without enabling any sources
+      ansible.builtin.command:
+        argv: [dnf, -q, repolist, --enabled]
+      changed_when: false
+      register: bootstrap_repolist
+      no_log: true
+
+    - name: Identify missing package sources
+      ansible.builtin.import_tasks: bootstrap-repo-plan.yml
+
+    - name: Register only a supplied VM without the required repositories
+      when: bootstrap_missing_repos | length > 0
+      block:
+        # A failed identity lookup alone does not establish missing registration.
+        - name: Check the current subscription identity
+          ansible.builtin.command:
+            argv: [subscription-manager, identity]
+          changed_when: false
+          failed_when: bootstrap_identity.rc not in [0, 1]
+          register: bootstrap_identity
+          no_log: true
+
+        - name: Preserve existing registrations and refuse unknown identity failures
+          ansible.builtin.assert:
+            that:
+              - bootstrap_identity.rc == 1
+              - "'This system is not yet registered.' in (bootstrap_identity.stderr ~ bootstrap_identity.stdout)"
+            fail_msg: Required repositories are missing. Check the existing registration and enabled repositories before continuing.
+            quiet: true
+
+        - name: Load the existing subscription inputs from the runner
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+            name: bootstrap_registration
+          no_log: true
+
+        # The rhc role also manages Insights. This host needs RHSM alone.
+        # See ../../docs/standalone-review.md#rhel-package-access.
+        - name: Register with the existing organization and activation key
+          community.general.redhat_subscription:
+            state: present
+            force_register: false
+            org_id: "{{ bootstrap_registration.vaulted_controller_credentials_red_hat_subscription_org_id }}"
+            activationkey: "{{ bootstrap_registration.vaulted_controller_credentials_red_hat_subscription_activation_key }}"
+          no_log: true
+
+        - name: Read enabled repositories after registration
+          ansible.builtin.command:
+            argv: [dnf, -q, repolist, --enabled]
+          changed_when: false
+          register: bootstrap_repolist
+          no_log: true
+
+        - name: Check the updated repository list
+          ansible.builtin.import_tasks: bootstrap-repo-plan.yml
+
+    # --repo can temporarily enable disabled repositories. Check the list first.
+    - name: Require both enabled repositories before refreshing metadata
+      ansible.builtin.assert:
+        that: bootstrap_missing_repos | length == 0
+        fail_msg: RHEL registration did not enable both BaseOS and AppStream.
+        quiet: true
+
+    - name: Verify fresh metadata for each enabled package source
+      ansible.builtin.command:
+        argv: [dnf, -q, --refresh, "--repo={{ item }}", "--setopt={{ item }}.skip_if_unavailable=False", makecache]
+      changed_when: false
+      loop: "{{ bootstrap_repo_ids }}"
+      no_log: true

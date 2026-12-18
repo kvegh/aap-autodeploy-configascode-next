@@ -331,3 +331,35 @@ Next: inspect completed source, replace draft hashes/open items from actual
 evidence, run the authorized focused checks and declared end-to-end scenario.
 An input guard, syntax pass, health probe or object check alone must not be
 reported as standalone bootstrap, managed deployment or formal acceptance.
+
+## RHEL package access
+
+The host task file `playbooks/tasks/bootstrap-rhel.yml` requires one supplied
+RHEL 9 VM with facts, privilege escalation, the standalone flag and the
+runner's private checkout. The current post-installation CLI does not yet
+call this file. No managed VM setup, disk expansion, system upgrade, proxy,
+DNS or inventory write belongs to this task.
+
+Check the enabled BaseOS and AppStream IDs first. For a mirror with other
+IDs, pass the two IDs in `aap_bootstrap_repositories`. The
+[DNF module](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/dnf_module.html)
+does not expose a forced per-source metadata refresh with skipped sources
+disabled. Use [DNF](https://dnf.readthedocs.io/en/latest/command_ref.html)
+directly with an argument list. Checking the list first prevents the
+refresh from treating disabled sources as enabled. A refresh error stops
+the run and does not trigger a registration attempt.
+
+If either ID is missing, use [subscription-manager identity](https://access.redhat.com/kb/7080864)
+to distinguish an unregistered VM from a connection error. Preserve existing
+registrations. Only the explicit unregistered result permits the existing
+Vault-protected organization and activation key to be used. The certified
+[rhc role](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/automating_system_administration_by_using_rhel_system_roles/using-the-rhc-system-role-to-register-the-system_automating-system-administration-by-using-rhel-system-roles)
+also controls Insights enrollment. Its internal subscription module is private.
+Use the already pinned [community.general.redhat_subscription](https://docs.ansible.com/projects/ansible/latest/collections/community/general/redhat_subscription_module.html)
+for registration alone, without forced replacement. Check both sources again.
+
+The RHEL fixture covers exact repository matching only. It skips host actions.
+The assignment test checks a managed target and a conflicting legacy zone.
+The Base content test renders without a launcher zone. Live acceptance must
+verify both an unregistered and a prepared host, repeat behavior, unchanged
+network settings, no managed entry and a successful deployment to a managed AAP.

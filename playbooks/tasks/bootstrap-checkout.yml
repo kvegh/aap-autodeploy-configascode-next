@@ -14,7 +14,6 @@
     - {path: aap-content/usecase-deployer, kind: isdir}
     - {path: usecases/aap_autodeploy/aap-content, kind: isdir}
     - {path: inventory/group_vars/all/cmdb.yml, kind: isreg}
-    - {path: inventory/group_vars/all/dns.yml, kind: isreg}
   register: aap_bootstrap_private_paths
 
 - name: Require the current private configuration layout

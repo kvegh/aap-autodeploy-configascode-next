@@ -24,7 +24,7 @@
           - vm_name is not defined
           - vm_names is not defined
           - autodeploy_deployment_version is not defined
-        fail_msg: Supply the explicit DNS name and admin login on localhost without managed deployment selections or conflicting API settings.
+        fail_msg: Supply the existing Gateway hostname and admin login on localhost without managed deployment selections or conflicting API settings.
         quiet: true
 
     - name: Require the private GitHub repository and both protected local input files

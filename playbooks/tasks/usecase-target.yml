@@ -1,0 +1,20 @@
+---
+# Only a managed target needs the zone. Read it alongside its assignment.
+- name: Read the managed target zone from the selected revision
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/inventory/group_vars/all/dns.yml"
+    name: usecase_target_dns
+  no_log: true
+
+- name: Require a valid managed zone before using target credentials
+  ansible.builtin.assert:
+    that:
+      - usecase_target_dns.dns_zone is match('^[a-zA-Z0-9][a-zA-Z0-9.-]*$')
+      - dns_zone is undefined or dns_zone == usecase_target_dns.dns_zone
+    fail_msg: Check the target zone and refresh any earlier Base job template.
+    quiet: true
+
+- name: Bind the selected managed Gateway
+  ansible.builtin.set_fact:
+    aap_hostname: "https://{{ usecase_target_aap | replace('-', '.') }}.{{ usecase_target_dns.dns_zone }}"
+  no_log: true

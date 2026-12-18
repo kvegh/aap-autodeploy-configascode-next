@@ -47,10 +47,9 @@
         - name: Require the current private layout before contacting AAP
           ansible.builtin.import_tasks: tasks/bootstrap-checkout.yml
 
-        - name: Read shared metadata without importing any inventory hosts
+        - name: Read only the catalog location without managed DNS settings
           ansible.builtin.include_vars:
-            file: "{{ cac_scratch.path }}/inventory/group_vars/all/{{ item }}.yml"
-          loop: [cmdb, dns]
+            file: "{{ cac_scratch.path }}/inventory/group_vars/all/cmdb.yml"
           no_log: true
 
         - name: Read the deployment catalog from the same revision

@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Keep the temporary AAP independent of managed DNS — recorded 2026-12-18 06:37 CET
+
+The user excluded reverse proxy setup, DNS changes and CaC or CMDB entries
+for the temporary AAP. Keep the existing VM network and address. The user
+approved RHEL registration only when package sources are missing. Red Hat
+subscription registration does not enroll the host in AutoDeploy.
+
+Previously the use case template copied the managed zone during Base setup.
+The deployment job now reads it from the same private checkout as the managed
+assignment. The temporary AAP needs no zone of its own. An older template
+with a conflicting zone stops before loading target credentials. Update the
+runtime before applying the new template. No live change or test occurred.
+
 ## Temporary first AAP — recorded 2026-12-18 06:29 CET
 
 The first AAP is a temporary deployment tool. Use the existing RHEL

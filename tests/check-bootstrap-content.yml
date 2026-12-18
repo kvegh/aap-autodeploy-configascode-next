@@ -8,7 +8,6 @@
       path: "{{ bootstrap_test_checkout | realpath }}"
     cac_repository: example/config
     cac_repository_ref: main
-    dns_zone: example.invalid
     cmdb_state_path: cmdb_state.yml
     cmdb_file_comment: "---\n"
     controller_configuration_filetree_read_layout: create

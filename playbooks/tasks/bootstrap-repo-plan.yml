@@ -1,0 +1,8 @@
+---
+# Match the ID column only. A repository name can also contain an ID.
+- name: Compare enabled IDs with the supplied BaseOS and AppStream sources
+  ansible.builtin.set_fact:
+    bootstrap_missing_repos: "{{ bootstrap_repo_ids | difference(enabled_ids) }}"
+  vars:
+    enabled_ids: "{{ bootstrap_repolist.stdout_lines | map('split') | reject('equalto', []) | map('first') | list }}"
+  no_log: true

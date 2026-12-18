@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.20.0** is in development. We are porting AutoDeploy stage by
+Version **1.21.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -875,9 +875,15 @@ inventory and the CMDB. It can read shared deployment definitions and
 deploy managed AAPs. Those targets still follow the normal managed process.
 The temporary AAP needs only the capabilities required for that work.
 
-This revision covers only configuration after installation. It needs a
-trusted HTTPS Gateway. Access to RHEL packages and the connection to
-the supplied VM still need confirmation.
+Use the existing host name and trusted HTTPS connection. From Scratch
+does not configure DNS or a reverse proxy. The temporary VM receives no
+managed version, inventory record, per-VM CaC file or CMDB assignment.
+The use case job reads a managed target zone only when it needs to reach
+that target. Update the public runtime before the paired private template.
+
+The CLI still requires an installed Gateway. The [RHEL package tasks](docs/standalone-review.md#rhel-package-access)
+are separate and await integration with the installer. No live installation
+or registration has been verified.
 See the [review findings](docs/standalone-review.md). Do not start a live
 installation from this revision.
 
@@ -941,6 +947,8 @@ CLI check. Use a matching test checkout for the content test. These checks
 require no real credentials and launch no remote operations.
 
 ```sh
+ansible-playbook --check -i localhost, tests/check-bootstrap-rhel.yml
+ansible-playbook --check -i localhost, tests/check-usecase-assign.yml
 ansible-playbook --check -i localhost, tests/check-bootstrap-inputs.yml \
   -e bootstrap_test_git_file=/protected/test-git.yml
 ansible-playbook --check -i localhost, playbooks/configure-aap-from-scratch.yml \

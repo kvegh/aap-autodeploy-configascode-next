@@ -48,6 +48,9 @@
     - name: Validate the target and plan the assignment
       ansible.builtin.import_tasks: tasks/usecase-assign.yml
 
+    - name: Resolve the selected managed Gateway
+      ansible.builtin.import_tasks: tasks/usecase-target.yml
+
     - name: Load repository access and the selected AAP's credentials
       ansible.builtin.include_vars:
         file: "{{ cac_scratch.path }}/credentials/{{ item.file }}"
@@ -58,9 +61,8 @@
       no_log: true
 
     # Facts take precedence over login variables in project files.
-    - name: Bind the target and its stage 60 Gateway write token
+    - name: Bind the stage 60 Gateway write token
       ansible.builtin.set_fact:
-        aap_hostname: "https://{{ usecase_target_aap | replace('-', '.') }}.{{ dns_zone }}"
         aap_token: "{{ usecase_write_token }}"
         hub_token: "{{ usecase_write_token }}"
         aap_validate_certs: true

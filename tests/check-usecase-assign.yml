@@ -95,3 +95,32 @@
         - name: Require owner collision rejection before any assignment
           ansible.builtin.assert:
             that: ansible_failed_task.name == 'Require a single target and a valid assignment list'
+
+    - name: Check target lookup without a zone on the launching AAP
+      ansible.builtin.import_tasks: ../playbooks/tasks/usecase-target.yml
+      vars:
+        cac_scratch:
+          path: "{{ playbook_dir }}/fixtures/managed-target"
+
+    - name: Require the managed address without changing the launcher
+      ansible.builtin.assert:
+        that:
+          - aap_hostname == 'https://aap27.v43.example.invalid'
+          - dns_zone is undefined
+
+    - name: Refuse a stale zone before reading any target token
+      block:
+        - name: Check a previous template with an inconsistent zone
+          ansible.builtin.import_tasks: ../playbooks/tasks/usecase-target.yml
+          vars:
+            cac_scratch:
+              path: "{{ playbook_dir }}/fixtures/managed-target"
+            dns_zone: old.invalid
+
+        - name: Reject an accepted mismatch
+          ansible.builtin.fail:
+            msg: The deployment used an inconsistent zone.
+      rescue:
+        - name: Check the reason for the refusal
+          ansible.builtin.assert:
+            that: ansible_failed_result.msg is match('Check the target zone')

@@ -1,0 +1,44 @@
+---
+- name: Verify the package source decision for a temporary first AAP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    bootstrap_repo_ids: [baseos, appstream]
+  tasks:
+    - name: Require offline check mode
+      ansible.builtin.assert:
+        that: ansible_check_mode
+
+    - name: Check both enabled sources with a header and messages
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-repo-plan.yml
+      vars:
+        bootstrap_repolist:
+          stdout_lines: ['repo id     repo name', '', 'appstream    Apps', 'baseos  OS']
+
+    - name: Verify that existing access skips registration
+      ansible.builtin.assert:
+        that: bootstrap_missing_repos == []
+
+    - name: Check a missing source and a misleading repository name
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-repo-plan.yml
+      vars:
+        bootstrap_repolist:
+          stdout_lines: ['baseos   appstream', 'appstream-debug  Debug']
+
+    - name: Require an exact repository ID
+      ansible.builtin.assert:
+        that: bootstrap_missing_repos == ['appstream']
+
+    - name: Check a supplied VM without repositories
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-repo-plan.yml
+      vars:
+        bootstrap_repolist:
+          stdout_lines: []
+
+    - name: Verify that both repositories are missing
+      ansible.builtin.assert:
+        that: bootstrap_missing_repos | sort == ['appstream', 'baseos']
+
+    - name: Check the real task layout without running host commands
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-rhel.yml
