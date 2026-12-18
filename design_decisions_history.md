@@ -8,6 +8,9 @@ A profile default alone would permit an older inventory to select a
 different owner. Retain the SSH connection identity and the existing
 guest workflow. This is a source change only. Existing guests stay unchanged.
 
+Implementation f5bdb5c13888e6fe3502e0ab6711ae2803f78812 was verified on branch
+tra-ccng-user-6b5n. Offline checks passed for the profile loader, inventory, encrypted alignment and strict lint.
+
 ## Resolve the edge SSH connection on the controller — 2026-12-18 07:57 CET
 
 Guest setup and protected login selection passed. The file check failed
