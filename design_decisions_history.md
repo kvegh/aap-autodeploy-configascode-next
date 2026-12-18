@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Temporary AAP installer passwords — 2026-12-18 09:39 CET
+
+After discussing the risk of reuse, the user accepted the existing managed
+Vault passwords for required components and databases in this demo.
+Separate passwords would limit exposure across installations but would
+need separate handling. Keep the private Gateway administrator prompt.
+No new credential source, password transfer or live installation occurred
+as part of this decision.
+
 ## Share the AutoDeploy CA for the demo — recorded 2026-12-18 08:22 CET
 
 The user accepted the managed installer’s CA approach for the temporary

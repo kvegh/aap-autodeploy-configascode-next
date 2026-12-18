@@ -1025,6 +1025,12 @@ name. The installer will need the shared signing key on the temporary VM.
 This extends trust to that VM. See the [future CA improvement](TODO.md#separate-ca-for-the-temporary-aap).
 The standalone installer integration and live HTTPS test are still pending.
 
+For this demo, use the existing Vault values for the required component
+administrator and database passwords. Keep the private Gateway administrator
+prompt. A compromise of this temporary VM could expose passwords that
+managed installations also use. This choice applies only to the required
+installer passwords. It does not include credentials for optional services.
+
 Use the existing host name and trusted HTTPS connection. From Scratch
 does not configure DNS or a reverse proxy. The temporary VM receives no
 managed version, inventory record, per-VM CaC file or CMDB assignment.
