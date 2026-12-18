@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Temporary first AAP — recorded 2026-12-18 06:29 CET
+
+The first AAP is a temporary deployment tool. Use the existing RHEL
+configuration on the supplied VM. The VM can run on a laptop. Keep its
+identity and credentials out of configuration as code (CaC), managed
+inventory and the CMDB. It can read shared deployment definitions and
+deploy managed AAPs. Those targets still follow the normal managed process.
+The temporary AAP needs only the capabilities required for that work.
+
+The user withdrew the requirement for identical installations. This lets
+the temporary VM run outside the managed infrastructure. It does not
+authorize changes to the supplied network or decide how an unregistered
+host obtains packages. The current post-installation entry already skips
+enrollment. Installation from RHEL and a live managed deployment remain
+unverified. This decision changes the design only.
+
 ## Preserve the shared deployment changes — 2026-12-18 06:18 CET
 
 The first-AAP work uses the same unified VM data and profile reader as

@@ -8,11 +8,12 @@ Live compatibility and functional acceptance remain open.
 
 This assessment covers the standalone entry, input checks, reused stages 60/70,
 their directly called checkout/label/check tasks, and the available input
-fixture. The overall goal now starts from a provided, unsubscribed RHEL VM.
-The network decision is pending. This review covers the post-installation
-CLI that configures an existing Gateway through HTTPS. RHEL registration,
-network configuration and AAP installation are outside this review. The
-first VM remains outside managed VM inventory.
+fixture. The temporary first AAP uses the supplied RHEL configuration.
+The user withdrew the requirement for full parity with managed AAPs.
+This review covers the CLI that configures an existing Gateway through
+HTTPS. It excludes host preparation and AAP installation. The temporary
+VM stays outside CaC, managed inventory and the CMDB. Verify that it
+can deploy a managed AAP without enrolling itself.
 
 The [review policy](https://github.com/kvegh/Agent_generated_code_review/blob/ee8db41797988d4e9b9fbfdf7c7b66f4dc410a36/README.md)
 and [CoP guide](https://github.com/redhat-cop/automation-good-practices/tree/fb5fcd6f03c544909dbad352a352b421c41d7203)

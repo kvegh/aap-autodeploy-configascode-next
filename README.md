@@ -868,10 +868,16 @@ data. They check configuration independently of the live installation.
 
 ### Standalone bootstrap
 
-The first target is an existing RHEL VM without a subscription. RHEL
-registration, network setup and AAP installation must precede the steps
-below. The networking decision is pending. This revision implements only the
-post-installation configuration of an AAP with a trusted HTTPS Gateway.
+The first AAP is a temporary deployment tool. Use the existing RHEL
+configuration on the supplied VM. The VM can run on a laptop. Keep its
+identity and credentials out of configuration as code (CaC), managed
+inventory and the CMDB. It can read shared deployment definitions and
+deploy managed AAPs. Those targets still follow the normal managed process.
+The temporary AAP needs only the capabilities required for that work.
+
+This revision covers only configuration after installation. It needs a
+trusted HTTPS Gateway. Access to RHEL packages and the connection to
+the supplied VM still need confirmation.
 See the [review findings](docs/standalone-review.md). Do not start a live
 installation from this revision.
 
