@@ -1,5 +1,5 @@
 ---
-# The first AAP already exists. Configure it through its trusted Gateway.
+# Prepare a supplied RHEL VM only on explicit first installation. Reuse an existing Gateway by default.
 # Use the downloaded configuration as data only. Never register the bootstrap host.
 - name: Prepare the standalone AAP configuration
   hosts: localhost
@@ -17,6 +17,17 @@
     aap_content_cac_dir: aap-content/base
     aap_deployer_cac_dir: aap-content/usecase-deployer
     project_label: aap_base
+  handlers:
+    # No module rebuilds the RHEL trust store. See ../docs/standalone-review.md#installer-execution.
+    - name: Rebuild the trust store
+      ansible.builtin.command:
+        argv: [update-ca-trust]
+      changed_when: true
+      delegate_to: "{{ aap_bootstrap_fqdn }}"
+      become: true
+      vars:
+        ansible_connection: ssh
+      no_log: true
   tasks:
     - name: Validate the target and protected local inputs
       ansible.builtin.import_tasks: tasks/bootstrap-inputs.yml
@@ -35,7 +46,7 @@
         - [rclone, version]
       changed_when: false
 
-    - name: Configure the existing AAP from one temporary private download
+    - name: Configure the standalone AAP from one temporary private download
       block:
         - name: Download the private repository with the local Git identity
           ansible.builtin.import_tasks: tasks/private-repository-download.yml
@@ -73,6 +84,10 @@
             vm_fqdn: "{{ aap_bootstrap_fqdn }}"
             aap_cac_vault_secret: "{{ lookup('ansible.builtin.file', lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE'), lstrip=true) }}"
           no_log: true
+
+        - name: Install a fresh temporary AAP only when explicitly selected
+          ansible.builtin.include_tasks: tasks/bootstrap-install.yml
+          when: aap_bootstrap_install | default(false)
 
         - name: Apply the same platform configuration as stage 60
           ansible.builtin.import_tasks: tasks/aap-platform-config.yml

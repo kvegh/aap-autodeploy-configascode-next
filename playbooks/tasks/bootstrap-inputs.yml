@@ -13,7 +13,7 @@
           - ansible_connection == 'local'
           - aap_bootstrap_fqdn is defined and aap_bootstrap_fqdn is string
           - aap_bootstrap_fqdn | length <= 253
-          - aap_bootstrap_fqdn is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$')
+          - aap_bootstrap_fqdn is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\Z')
           - aap_bootstrap_fqdn is not match('^[0-9.]+$')
           - aap_base_user is defined and aap_base_user is string and aap_base_user | trim | length > 0
           - aap_base_password is defined and aap_base_password is string and aap_base_password | length > 0
@@ -21,10 +21,21 @@
           - aap_hostname is not defined or aap_hostname == 'https://' ~ aap_bootstrap_fqdn
           - aap_validate_certs is not defined or aap_validate_certs | bool
           - aap_from_scratch | default(true) is true
+          - aap_bootstrap_install | default(false) is boolean
           - vm_name is not defined
           - vm_names is not defined
           - autodeploy_deployment_version is not defined
-        fail_msg: Supply the existing Gateway hostname and admin login on localhost without managed deployment selections or conflicting API settings.
+        fail_msg: Supply the standalone Gateway hostname and admin login on localhost without managed deployment selections or conflicting API settings.
+        quiet: true
+
+    - name: Check first installation login values before writing an INI inventory
+      when: aap_bootstrap_install | default(false)
+      ansible.builtin.assert:
+        that:
+          - aap_base_user is match('^[a-zA-Z0-9._-]+\Z')
+          - aap_base_password is match('^[ -~]+\Z')
+          - aap_base_password is not search('[/@"{]')
+          - aap_bootstrap_fqdn is not match('^localhost[.]')
         quiet: true
 
     - name: Require the private GitHub repository and both protected local input files

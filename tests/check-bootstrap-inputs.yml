@@ -16,6 +16,45 @@
     - name: Accept valid standalone inputs through the production tasks
       ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
 
+    - name: Accept explicit installation mode through the same local checks
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+      vars:
+        aap_bootstrap_install: true
+
+    - name: Reject a target with a trailing line break
+      block:
+        - name: Pass a malformed name to the real host guard
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+          vars:
+            aap_bootstrap_install: true
+            aap_bootstrap_fqdn: "bootstrap.example.invalid\n"
+
+        - name: Reject an unexpectedly accepted multiline name
+          ansible.builtin.fail:
+            msg: The guard accepted a trailing line break in the target name.
+      rescue:
+        - name: Confirm the target guard rejected the line break
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require a local runner and explicit API identity'
+            quiet: true
+
+    - name: Refuse credentials that the installer cannot use
+      block:
+        - name: Pass an invalid synthetic password to the installer guard
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+          vars:
+            aap_bootstrap_install: true
+            aap_base_password: fixture@invalid
+
+        - name: Reject an unexpectedly accepted installer password
+          ansible.builtin.fail:
+            msg: The guard accepted an unsupported password character.
+      rescue:
+        - name: Check that the installer guard rejected the password
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Check first installation login values before writing an INI inventory'
+            quiet: true
+
     - name: Reject a conflicting target before any configuration work
       block:
         - name: Execute the production guard with a different target

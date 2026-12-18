@@ -8,15 +8,15 @@
   vars:
     bootstrap_repo_ids: "{{ aap_bootstrap_repositories | default(standard_repos) }}"
     standard_repos:
-      - "rhel-{{ ansible_facts.distribution_major_version }}-for-{{ ansible_facts.architecture }}-baseos-rpms"
-      - "rhel-{{ ansible_facts.distribution_major_version }}-for-{{ ansible_facts.architecture }}-appstream-rpms"
+      - "rhel-{{ bootstrap_host.ansible_facts.ansible_distribution_major_version }}-for-{{ bootstrap_host.ansible_facts.ansible_architecture }}-baseos-rpms"
+      - "rhel-{{ bootstrap_host.ansible_facts.ansible_distribution_major_version }}-for-{{ bootstrap_host.ansible_facts.ansible_architecture }}-appstream-rpms"
   block:
     - name: Require one supplied RHEL VM
       ansible.builtin.assert:
         that:
           - ansible_play_hosts_all | length == 1
-          - ansible_facts.distribution == 'RedHat'
-          - ansible_facts.distribution_major_version == '9'
+          - bootstrap_host.ansible_facts.ansible_distribution == 'RedHat'
+          - bootstrap_host.ansible_facts.ansible_distribution_major_version == '9'
           - aap_from_scratch is true
           - bootstrap_repo_ids is sequence and bootstrap_repo_ids is not string and bootstrap_repo_ids is not mapping
           - bootstrap_repo_ids | unique | length == 2

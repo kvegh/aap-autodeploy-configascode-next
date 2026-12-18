@@ -1,0 +1,18 @@
+---
+- name: Require an unused RHEL 9 host matching the selected installer
+  ansible.builtin.assert:
+    that:
+      - aap_from_scratch is true and aap_bootstrap_install is true
+      - bootstrap_host.ansible_facts.ansible_distribution == 'RedHat'
+      - bootstrap_host.ansible_facts.ansible_distribution_major_version == '9'
+      - bootstrap_host.ansible_facts.ansible_architecture == 'x86_64'
+      - bootstrap_host.ansible_facts.ansible_fqdn | lower == aap_bootstrap_fqdn
+      - bootstrap_account.ansible_facts.getent_passwd[aap_install_user] is none
+      - bootstrap_paths.results | length == 3
+      - bootstrap_paths.results | selectattr('stat.exists', 'equalto', false) | list | length == 3
+    quiet: true
+    fail_msg: >-
+      Check the target name, RHEL version and existing installation.
+      Use the configuration path for a working Gateway.
+      Inspect a partial installation before recovery.
+  no_log: true

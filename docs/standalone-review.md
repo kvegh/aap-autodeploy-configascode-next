@@ -10,8 +10,8 @@ This assessment covers the standalone entry, input checks, reused stages 60/70,
 their directly called checkout/label/check tasks, and the available input
 fixture. The temporary first AAP uses the supplied RHEL configuration.
 The user withdrew the requirement for full parity with managed AAPs.
-This review covers the CLI that configures an existing Gateway through
-HTTPS. It excludes host preparation and AAP installation. The temporary
+The original review covered configuration of an installed Gateway. See the
+[installer checks](#installer-execution) for the later host and installation work. The temporary
 VM stays outside CaC, managed inventory and the CMDB. Verify that it
 can deploy a managed AAP without enrolling itself.
 
@@ -41,6 +41,14 @@ and private 2365a2e. The earlier counts below describe the previous
 seven-job fixture. See the decision history for the integration revisions.
 
 ## Current evidence and limits
+
+Version 1.25.0 passed the local guard checks for both modes (22 tasks,
+five expected refusals), clean-host checks (four tasks, three expected
+refusals), installation inventory checks (four tasks), bundle checks
+(34 tasks, two expected refusals) and RHEL checks (seven tasks).
+Production lint and syntax passed. Automatic approval review rejected the
+combined CLI check because the installation path can delegate over SSH.
+The full CLI check remains unverified for this version. No remote test ran.
 
 Standalone 1.24.1 on 2026-12-18 CET passed the combined offline Base and
 content check (288 OK) and managed Base check (34 OK). The stage test
@@ -342,12 +350,47 @@ evidence, run the authorized focused checks and declared end-to-end scenario.
 An input guard, syntax pass, health probe or object check alone must not be
 reported as standalone bootstrap, managed deployment or formal acceptance.
 
+## Installer bundle
+
+In 1.25.0 the first installation reads the managed installer entry from
+the shared image list. It requires a unique destination and SHA-256.
+Builtin transfer modules cannot use the configured Drive remote. The native
+`rclone copyto` command uses only the existing private configuration and
+a temporary path. Cleanup removes the temporary transfer configuration
+even on a handled failure. A synthetic executable in the bundle test
+emulates one local transfer to exercise the selection, hash and cleanup
+guards without a real Drive account. It is never deployed.
+
+## Installer execution
+
+The [AAP 2.7 containerized installer](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/install-proc_installing_containerized_aap)
+runs as the dedicated non-root user. The shared tasks use native file,
+user, package, template, copy and archive modules. No module in the
+selected collections activates the RHEL trust store, enables logind
+lingering or runs the vendor installer playbook. Those steps use
+`update-ca-trust`, `loginctl enable-linger` and `ansible-playbook` with
+argument lists. The standalone run retains the existing host name and
+network settings. It checks port availability before installation and
+uses a direct verified HTTPS request to check Gateway readiness before
+authentication. The managed path retains its existing installer retry.
+
+The user approved using the shared CA and required component and database
+passwords for this demo. The temporary host receives the signing key.
+Cleanup removes the staged key and inventory after the installer on
+normal completion or handled failure. A stopped process can leave files
+behind. Cleanup does not eliminate exposure on a compromised host.
+Inspect partial runs and protect the installer log.
+
+Offline verification covered both inventory variants, input checks,
+existing files and account rejection, the installer selection and checksum,
+syntax and strict production lint. Live registration, installation, CA trust,
+first Hub import, deployment of a managed AAP and repeat behavior are open.
+
 ## RHEL package access
 
 The host task file `playbooks/tasks/bootstrap-rhel.yml` requires one supplied
 RHEL 9 VM with facts, privilege escalation, the standalone flag and the
-runner's private checkout. The current post-installation CLI does not yet
-call this file. No managed VM setup, disk expansion, system upgrade, proxy,
+runner's private checkout. Explicit first installation runs these tasks. No managed VM setup, disk expansion, system upgrade, proxy,
 DNS or inventory write belongs to this task.
 
 Check the enabled BaseOS and AppStream IDs first. For a mirror with other

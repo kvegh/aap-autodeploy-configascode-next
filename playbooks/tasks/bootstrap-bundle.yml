@@ -1,0 +1,87 @@
+---
+# The caller owns the temporary checkout and removes it after the guest copy.
+- name: Fetch the pinned installer for the temporary AAP on the setup computer
+  when: not ansible_check_mode
+  no_log: true
+  vars:
+    bundle_candidates: "{{ bundle_images.images_download | selectattr('dest', 'equalto', aap_installer_bundle) | list }}"
+    bundle_source: "{{ bundle_candidates | first }}"
+    bundle_config: "{{ bundle_scratch.path }}/rclone.conf"
+    bundle_archive: "{{ bundle_scratch.path }}/{{ aap_installer_bundle | basename }}"
+  block:
+    - name: Require the standalone runner and an explicit installer destination
+      ansible.builtin.assert:
+        that:
+          - aap_from_scratch is true
+          - ansible_play_hosts_all == ['localhost'] and ansible_connection == 'local'
+          - cac_scratch.path is abs and cac_scratch.path != '/'
+          - aap_installer_bundle is match('^/[a-zA-Z0-9_./-]+[.]tar[.]gz\Z')
+          - "'..' not in aap_installer_bundle"
+        quiet: true
+
+    - name: Read the same image list as the managed deployment
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/inventory/group_vars/all/images.yml"
+        name: bundle_images
+
+    - name: Require one matching Drive archive and its pinned SHA-256
+      ansible.builtin.assert:
+        that:
+          - bundle_candidates | length == 1
+          - bundle_source.remote is match('^[a-zA-Z0-9_]+:[a-zA-Z0-9_./-]+[.]tar[.]gz\Z')
+          - "'..' not in bundle_source.remote"
+          - bundle_source.sha256 is match('^[0-9a-fA-F]{64}\Z')
+        quiet: true
+
+    - name: Load the existing Drive access settings on the runner
+      ansible.builtin.include_vars:
+        file: "{{ cac_scratch.path }}/credentials/all_creds.yml"
+        name: bundle_credentials
+
+    - name: Isolate the installer from files in the downloaded repository
+      ansible.builtin.tempfile:
+        path: "{{ cac_scratch.path }}"
+        state: directory
+        suffix: .bootstrap-bundle
+      register: bundle_scratch
+
+    - name: Keep the Drive configuration only for the transfer
+      block:
+        - name: Stage the existing Drive configuration privately
+          ansible.builtin.copy:
+            content: "{{ bundle_credentials.vaulted_controller_credentials_google_drive_rclone_conf }}"
+            dest: "{{ bundle_config }}"
+            mode: "0600"
+          diff: false
+
+        # Native file modules cannot read a Drive remote through rclone.
+        # See ../../docs/standalone-review.md#installer-bundle.
+        - name: Download only the selected AAP installer
+          ansible.builtin.command:
+            argv: [rclone, --config, "{{ bundle_config }}", copyto, "{{ bundle_source.remote }}", "{{ bundle_archive }}"]
+            creates: "{{ bundle_archive }}"
+      always:
+        - name: Remove the temporary Drive configuration
+          ansible.builtin.file:
+            path: "{{ bundle_config }}"
+            state: absent
+
+    - name: Calculate the installer checksum on the runner
+      ansible.builtin.stat:
+        path: "{{ bundle_archive }}"
+        follow: false
+        checksum_algorithm: sha256
+        get_mime: false
+        get_attributes: false
+      register: bundle_download
+
+    - name: Reject an incomplete or changed installer before the guest copy
+      ansible.builtin.assert:
+        that:
+          - bundle_download.stat.isreg | default(false)
+          - bundle_download.stat.checksum == bundle_source.sha256 | lower
+        quiet: true
+
+    - name: Return only the verified installer path for the guest copy
+      ansible.builtin.set_fact:
+        bootstrap_bundle_path: "{{ bundle_archive }}"

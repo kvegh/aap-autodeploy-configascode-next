@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Reuse the installer for a supplied temporary RHEL VM — recorded 2026-12-18 CET
+
+The user chose a temporary first AAP outside managed inventory, DNS,
+proxy and CMDB registration. The exact decision time is unknown.
+Version 1.25.0 keeps configuration of an installed Gateway as the default
+and requires an explicit first installation flag. Automatic detection
+could mistake an outage for an empty VM. The two paths share the installer
+tasks with stages 40 and 52 where applicable and use the same Base stages.
+Only the supplied host uses direct SSH and HTTPS in this standalone path.
+The existing demo CA and required shared installer passwords remain a risk
+on temporary systems. The installer omits optional service credentials.
+Offline checks do not establish live installation or repeat behavior.
+
 ## Temporary AAP installer passwords — 2026-12-18 09:39 CET
 
 After discussing the risk of reuse, the user accepted the existing managed

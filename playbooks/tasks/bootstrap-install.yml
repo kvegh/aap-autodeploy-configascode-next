@@ -1,0 +1,140 @@
+---
+# The SSH target is the same explicit FQDN that the runner uses over HTTPS.
+# Only this block connects to it. The private checkout stays on the runner.
+- name: Load the installer settings without the managed VM identity
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/inventory/group_vars/all/aap_install.yml"
+  no_log: true
+
+- name: Read the package list without applying managed VM settings
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/inventory/group_vars/all/aap_vm.yml"
+    name: bootstrap_vm_defaults
+  no_log: true
+
+- name: Require a dedicated service account and the selected local bundle paths
+  ansible.builtin.assert:
+    that:
+      - aap_install_user is match('^[a-z_][a-z0-9_-]*$') and aap_install_user != 'root'
+      - aap_installer_sources_dir is match('^/opt/[a-zA-Z0-9_-]+$')
+      - aap_installer_dir == aap_installer_sources_dir ~ '/' ~ (aap_installer_bundle | basename | regex_replace('[.]tar[.]gz$', ''))
+      - aap_installer_dir | basename is match('^ansible-automation-platform-containerized-setup-bundle-[a-zA-Z0-9._-]+$')
+      - aap_installer_timeout | int > 0
+    quiet: true
+  no_log: true
+
+- name: Check the supplied host before registration or download
+  delegate_to: "{{ aap_bootstrap_fqdn }}"
+  become: true
+  vars:
+    ansible_connection: ssh
+  block:
+    - name: Identify the supplied RHEL VM
+      ansible.builtin.setup:
+        gather_subset: ['!all', min, network]
+      register: bootstrap_host
+      delegate_facts: true
+      no_log: true
+
+    - name: Check for an existing installer account
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ aap_install_user }}"
+        fail_key: false
+      register: bootstrap_account
+      delegate_facts: true
+      no_log: true
+
+    - name: Check for existing installation files without following links
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      loop:
+        - "{{ aap_installer_sources_dir }}"
+        - "/etc/sudoers.d/{{ aap_install_user }}"
+        - "/home/{{ aap_install_user }}"
+      register: bootstrap_paths
+      no_log: true
+
+    - name: Refuse existing or ambiguous targets
+      ansible.builtin.import_tasks: bootstrap-clean-host.yml
+
+- name: Require a free HTTPS port before the first installation
+  ansible.builtin.wait_for:
+    host: "{{ aap_bootstrap_fqdn }}"
+    port: 443
+    state: stopped
+    timeout: 5
+    connect_timeout: 2
+
+- name: Verify the selected Drive bundle on the runner
+  ansible.builtin.import_tasks: bootstrap-bundle.yml
+
+- name: Install only on the supplied RHEL VM
+  delegate_to: "{{ aap_bootstrap_fqdn }}"
+  become: true
+  vars:
+    ansible_connection: ssh
+    vm_packages: "{{ (bootstrap_vm_defaults.vm_packages + ['python3-requests']) | unique }}"
+    aap_installer_ca_cert: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
+    aap_installer_ca_key: "{{ aap_installer_dir }}/autodeploy-ca.key"
+    vaulted_aap_installer: "{{ bundle_credentials.vaulted_aap_installer }}"
+    vaulted_autodeploy_ca_key: "{{ bundle_credentials.vaulted_autodeploy_ca_key }}"
+  no_log: true
+  diff: false
+  block:
+    - name: Ensure access to the supplied VM package sources
+      ansible.builtin.import_tasks: bootstrap-rhel.yml
+
+    - name: Prepare the installer account and trust
+      ansible.builtin.import_tasks: aap-installer-host.yml
+
+    - name: Activate changed CA trust before installation
+      ansible.builtin.meta: flush_handlers
+
+    - name: Reserve the empty installer source directory
+      ansible.builtin.file:
+        path: "{{ aap_installer_sources_dir }}"
+        state: directory
+        owner: root
+        group: "{{ aap_install_user }}"
+        mode: "0750"
+
+    - name: Transfer the verified installer without copying the checkout
+      ansible.builtin.copy:
+        src: "{{ bootstrap_bundle_path }}"
+        dest: "{{ aap_installer_sources_dir }}/{{ aap_installer_bundle | basename }}"
+        mode: "0600"
+        owner: root
+        group: root
+
+    - name: Install AAP once and remove the temporary secret inputs
+      block:
+        - name: Run the same containerized installer as stage 52
+          ansible.builtin.import_tasks: aap-installer-run.yml
+      always:
+        - name: Remove the signing key and rendered installer inventory
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "{{ aap_installer_ca_key }}"
+            - "{{ aap_installer_dir }}/inventory"
+
+# Check the direct TLS listener, not a hypervisor or a public proxy.
+- name: Wait for the trusted Gateway before applying Base
+  ansible.builtin.uri:
+    url: "https://{{ vm_fqdn }}/api/gateway/v1/ping/"
+    validate_certs: true
+    follow_redirects: none
+    use_netrc: false
+    use_proxy: false
+    timeout: 10
+  register: bootstrap_gateway
+  until: bootstrap_gateway.status == 200
+  retries: "{{ aap_public_ping_retries }}"
+  delay: 10
+  no_log: true

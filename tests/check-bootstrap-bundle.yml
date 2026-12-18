@@ -1,0 +1,134 @@
+---
+# Offline only. Restrict the transfer PATH to the synthetic rclone below.
+- name: Check standalone installer selection and checksum handling
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_from_scratch: true
+    aap_installer_bundle: /opt/images/fixture-installer.tar.gz
+    cac_scratch: "{{ fixture_root }}"
+    fixture_images: "{{ fixture_root.path }}/inventory/group_vars/all/images.yml"
+    fixture_installer:
+      dest: "{{ aap_installer_bundle }}"
+      remote: drive:images/fixture-installer.tar.gz
+      sha256: "{{ 'offline-installer' | hash('sha256') }}"
+  tasks:
+    - name: Require local execution with disposable files
+      ansible.builtin.assert:
+        that: not ansible_check_mode and ansible_connection == 'local'
+
+    - name: Allocate a private synthetic checkout
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .bundle-test
+      register: fixture_root
+
+    - name: Test the actual runner tasks without network access
+      environment:
+        PATH: "{{ fixture_root.path }}/bin"
+      block:
+        - name: Prepare the private fixture directories
+          ansible.builtin.file:
+            path: "{{ fixture_root.path }}/{{ item }}"
+            state: directory
+            mode: "0700"
+          loop: [bin, credentials, inventory/group_vars/all]
+
+        - name: Supply only a synthetic Drive setting
+          ansible.builtin.copy:
+            content: |
+              vaulted_controller_credentials_google_drive_rclone_conf: |
+                fixture-only
+            dest: "{{ fixture_root.path }}/credentials/all_creds.yml"
+            mode: "0600"
+
+        # A local executable checks the actual CLI arguments without Drive.
+        # See ../docs/standalone-review.md#installer-bundle.
+        - name: Accept only the selected remote and the expected temporary configuration
+          ansible.builtin.copy:
+            dest: "{{ fixture_root.path }}/bin/rclone"
+            mode: "0700"
+            content: |
+              #!/bin/sh
+              set -eu
+              test "$#" -eq 5
+              test "$1" = --config
+              test "$2" = "${5%/*}/rclone.conf"
+              read -r setting < "$2"
+              test "$setting" = fixture-only
+              test "$3" = copyto
+              test "$4" = drive:images/fixture-installer.tar.gz
+              printf %s offline-installer > "$5"
+
+        - name: Reject ambiguous installer destinations before any transfer
+          block:
+            - name: Supply two entries for the same installer
+              ansible.builtin.copy:
+                content: "{{ {'images_download': [fixture_installer, fixture_installer]} | to_nice_yaml }}"
+                dest: "{{ fixture_images }}"
+                mode: "0600"
+
+            - name: Run the production selection check
+              ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-bundle.yml
+
+            - name: Reject acceptance of duplicate entries
+              ansible.builtin.fail:
+                msg: The installer selection accepted duplicate destinations.
+          rescue:
+            - name: Confirm the duplicate entries stopped before download
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Require one matching Drive archive and its pinned SHA-256'
+                  - bundle_scratch is not defined
+                  - bootstrap_bundle_path is not defined
+
+        - name: Reject an installer with an incorrect checksum
+          block:
+            - name: Supply a different pinned SHA-256
+              ansible.builtin.copy:
+                content: "{{ {'images_download': [fixture_installer | combine({'sha256': 'a' * 64})]} | to_nice_yaml }}"
+                dest: "{{ fixture_images }}"
+                mode: "0600"
+
+            - name: Run the production checksum check
+              ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-bundle.yml
+
+            - name: Reject acceptance of damaged content
+              ansible.builtin.fail:
+                msg: The checksum check accepted incorrect content.
+          rescue:
+            - name: Confirm no unverified path or Drive configuration remains available
+              ansible.builtin.assert:
+                that:
+                  - ansible_failed_task.name == 'Reject an incomplete or changed installer before the guest copy'
+                  - bootstrap_bundle_path is not defined
+                  - (bundle_scratch.path ~ '/rclone.conf') is not exists
+
+        - name: Supply the inventory reference and an unrelated image
+          ansible.builtin.copy:
+            content: |
+              images_download:
+                - dest: /opt/images/other.qcow2
+                  remote: drive:images/other.qcow2
+                - dest: "{{ '{{ aap_installer_bundle }}' }}"
+                  remote: "{{ fixture_installer.remote }}"
+                  sha256: "{{ fixture_installer.sha256 }}"
+            dest: "{{ fixture_images }}"
+            mode: "0600"
+
+        - name: Fetch and verify the selected installer
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-bundle.yml
+
+        - name: Confirm isolation and the verified installer return value
+          ansible.builtin.assert:
+            that:
+              - bundle_scratch.path | dirname == fixture_root.path
+              - bootstrap_bundle_path == bundle_scratch.path ~ '/fixture-installer.tar.gz'
+              - lookup('ansible.builtin.file', bootstrap_bundle_path) == 'offline-installer'
+              - (bundle_scratch.path ~ '/rclone.conf') is not exists
+      always:
+        - name: Remove only this test's temporary checkout
+          ansible.builtin.file:
+            path: "{{ fixture_root.path }}"
+            state: absent

@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.24.1** is in development. We are porting AutoDeploy stage by
+Version **1.25.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -1023,7 +1023,7 @@ certificate authority (CA) to sign the temporary AAP service certificates.
 The setup computer must trust the public CA certificate and check the VM
 name. The installer will need the shared signing key on the temporary VM.
 This extends trust to that VM. See the [future CA improvement](TODO.md#separate-ca-for-the-temporary-aap).
-The standalone installer integration and live HTTPS test are still pending.
+The standalone installer is integrated in source. Live HTTPS is unverified.
 
 For this demo, use the existing Vault values for the required component
 administrator and database passwords. Keep the private Gateway administrator
@@ -1037,13 +1037,26 @@ managed version, inventory record, per-VM CaC file or CMDB assignment.
 The use case job reads the address of the selected managed AAP from the
 CMDB. Update the public runtime before the paired private template.
 
-The CLI still requires an installed Gateway. The [RHEL package tasks](docs/standalone-review.md#rhel-package-access)
-are separate and await integration with the installer. No live installation
-or registration has been verified.
-See the [review findings](docs/standalone-review.md). Do not start a live
-installation from this revision.
+The existing Gateway path remains the default. To install on a clean
+RHEL 9 x86_64 VM, add `-e '{"aap_bootstrap_install":true}'` to the CLI
+example below. Check mode validates local inputs only. For an authorized
+first run, omit `--check`. The existing SSH configuration must select the
+correct account for the supplied full DNS name. Verify the host key and
+sudo access first. Use a runner with enough free space for both archives.
+The installer accepts a printable ASCII administrator password. The guard
+excludes slash, at sign, double quote and opening brace.
 
-For the post-installation step, supply the AAP DNS name, its admin
+This mode checks the host identity, installer paths and port 443. It
+downloads and checks the installer on the runner before changing the VM.
+It checks [RHEL package access](docs/standalone-review.md#rhel-package-access),
+prepares the installer account and runs the shared installer once. It
+omits Lightspeed and MCP on the temporary installation. It verifies
+the Gateway over direct HTTPS before applying stages 60 and 70.
+For a repeat on a working Gateway, omit the installation flag. Inspect
+a partial installation before recovery. Never retry by deleting a guard
+file. See the [review findings](docs/standalone-review.md) for limits.
+
+For either mode, supply the AAP DNS name, its admin
 username, the private GitHub repository and branch, an external Git credentials
 file and the existing external Vault password file. Use a runner with the
 project collections and a trusted TLS chain. Before starting Ansible, check
@@ -1106,6 +1119,9 @@ require no real credentials and launch no remote operations.
 
 ```sh
 ansible-playbook --check -i localhost, tests/check-bootstrap-rhel.yml
+ansible-playbook --check -i localhost, tests/check-bootstrap-clean-host.yml
+ansible-playbook -i localhost, tests/check-bootstrap-inventory.yml
+ansible-playbook -i localhost, tests/check-bootstrap-bundle.yml
 ansible-playbook --check -i localhost, tests/check-usecase-assign.yml
 ansible-playbook --check -i localhost, tests/check-bootstrap-inputs.yml \
   -e bootstrap_test_git_file=/protected/test-git.yml
@@ -1120,9 +1136,10 @@ ansible-playbook --check -i localhost, tests/check-bootstrap-content.yml \
   -e bootstrap_test_checkout=/path/to/private-checkout
 ```
 
-The first test expects three rescued rejections. The CLI check skips all API
+The RHEL and clean host tests each expect three rescued rejections.
+The bundle test uses a synthetic transfer and rejects duplicate and damaged archives. The CLI check skips all API
 operations. The token test checks first and repeat runs with synthetic metadata
-and expects two handled refusals. The Base test retains sample stage 60 facts
+and expects two handled refusals. The input test expects five refusals. The Base test retains sample stage 60 facts
 and checks that stage 70 selects only Base resources. Add
 `-e '{"aap_from_scratch": false}'` to that test for the managed path.
 The content test checks both Base projects,

@@ -1,0 +1,87 @@
+---
+# Offline template check. No real installer, credentials or VM needed.
+- name: Check standalone and managed AAP installer inventories
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    installer_template: "{{ playbook_dir }}/../playbooks/templates/aap-installer-inventory.j2"
+    vm_fqdn: bootstrap.example.invalid
+    aap_installer_dir: /example/installer
+    aap_installer_ca_cert: /example/ca.crt
+    aap_installer_ca_key: /example/ca.key
+    aap_installer_postgresql_admin_username: postgres
+    aap_installer_redis_mode: standalone
+    aap_installer_gateway_extra_settings: [{setting: RUNTIME_FEATURE_FLAGS, value: '@bool True'}]
+    aap_installer_controller_percent_memory_capacity: 0.5
+    aap_installer_container_run_options: []
+    aap_installer_hub_seed_collections: false
+    fixture_password: '  fixture #1\test=''  '
+    fixture_shared:
+      postgresql_admin_password: fixture-postgres
+      gateway_pg_password: fixture-gateway-db
+      controller_admin_password: fixture-controller
+      controller_pg_password: fixture-controller-db
+      hub_admin_password: fixture-hub
+      hub_pg_password: fixture-hub-db
+      eda_admin_password: fixture-eda
+      eda_pg_password: fixture-eda-db
+      automationmetrics_pg_password: fixture-metrics-db
+      automationmetrics_controller_read_pg_password: fixture-metrics-reader
+  tasks:
+    - name: Render the temporary AAP without any optional service inputs
+      ansible.builtin.set_fact:
+        bootstrap_inventory: "{{ lookup('ansible.builtin.template', installer_template) }}"
+      vars:
+        aap_from_scratch: true
+        aap_base_user: fixture-admin
+        aap_base_password: "{{ fixture_password }}"
+        vaulted_aap_installer: "{{ fixture_shared }}"
+      no_log: true
+
+    - name: Render the default managed installation without a prompt
+      ansible.builtin.set_fact:
+        managed_inventory: "{{ lookup('ansible.builtin.template', installer_template) }}"
+      vars:
+        vaulted_aap_installer: "{{ fixture_shared | combine(fixture_managed) }}"
+        fixture_managed:
+          gateway_admin_password: fixture-managed
+          lightspeed_admin_password: fixture-lightspeed
+          lightspeed_pg_password: fixture-lightspeed-db
+          lightspeed_chatbot_model_api_key: fixture-model
+        aap_installer_mcp_allow_write_operations: true
+        aap_installer_mcp_extra_settings: []
+        aap_installer_lightspeed_chatbot_default_provider: openai
+        aap_installer_lightspeed_chatbot_model_url: https://model.example.invalid
+        aap_installer_lightspeed_chatbot_model_id: fixture
+        aap_installer_lightspeed_mcp_controller_enabled: true
+        aap_installer_lightspeed_mcp_lightspeed_enabled: true
+      no_log: true
+
+    - name: Check the temporary host, service groups and quoted Gateway login
+      ansible.builtin.assert:
+        that:
+          - >-
+            bootstrap_inventory.splitlines() | select('match', '^\[') | list ==
+            ['[automationgateway]', '[automationcontroller]', '[automationhub]', '[automationeda]',
+             '[automationmetrics]', '[database]', '[all:vars]']
+          - bootstrap_inventory.splitlines() | select('equalto', vm_fqdn) | length == 6
+          - "'lightspeed' not in bootstrap_inventory | lower and 'mcp' not in bootstrap_inventory | lower"
+          - >-
+            bootstrap_inventory.splitlines() | select('match', '^gateway_admin_') | list ==
+            ['gateway_admin_user="fixture-admin"', 'gateway_admin_password=' ~ (fixture_password | to_json)]
+          - "'automationmetrics_controller_read_pg_password=fixture-metrics-reader' in bootstrap_inventory.splitlines()"
+        quiet: true
+
+    - name: Check the managed services and unchanged shared configuration
+      ansible.builtin.assert:
+        that:
+          - "'[ansiblelightspeed]' in managed_inventory and '[ansiblemcp]' in managed_inventory"
+          - "'lightspeed_chatbot_model_api_key=fixture-model' in managed_inventory.splitlines()"
+          - "'mcp_allow_write_operations=true' in managed_inventory.splitlines()"
+          - "'gateway_admin_password=fixture-managed' in managed_inventory.splitlines()"
+          - "'gateway_admin_user=' not in managed_inventory"
+          - >-
+            bootstrap_inventory.splitlines() | reject('match', '^gateway_admin_') | reject('match', '^#')
+            | difference(managed_inventory.splitlines()) == []
+        quiet: true

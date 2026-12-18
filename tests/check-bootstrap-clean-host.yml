@@ -1,0 +1,82 @@
+---
+# Supply only the registered results the standalone preflight consumes.
+- name: Exercise the first installation guards without contacting a VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_from_scratch: true
+    aap_bootstrap_install: true
+    aap_bootstrap_fqdn: bootstrap.example.invalid
+    aap_install_user: fixture_installer
+    bootstrap_host:
+      ansible_facts:
+        ansible_distribution: RedHat
+        ansible_distribution_major_version: '9'
+        ansible_architecture: x86_64
+        ansible_fqdn: bootstrap.example.invalid
+    bootstrap_account:
+      ansible_facts:
+        getent_passwd:
+          fixture_installer: null
+    bootstrap_paths:
+      results:
+        - stat: {exists: false}
+        - stat: {exists: false}
+        - stat: {exists: false}
+    expected_guard: Require an unused RHEL 9 host matching the selected installer
+  tasks:
+    - name: Accept a clean host with the requested name and platform
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-clean-host.yml
+
+    - name: Reject a different host
+      block:
+        - name: Select a name different from the remote facts
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-clean-host.yml
+          vars:
+            aap_bootstrap_fqdn: other.example.invalid
+
+        - name: Refuse unexpected acceptance of another host
+          ansible.builtin.fail:
+            msg: The guard accepted an unrelated target.
+      rescue:
+        - name: Confirm the host check refused this target
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == expected_guard
+
+    - name: Reject an existing installer account
+      block:
+        - name: Supply a populated account result
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-clean-host.yml
+          vars:
+            bootstrap_account:
+              ansible_facts:
+                getent_passwd:
+                  fixture_installer: [x, '1001', '1001', '', /home/fixture_installer, /bin/bash]
+
+        - name: Refuse unexpected acceptance of an existing account
+          ansible.builtin.fail:
+            msg: The guard accepted an existing service account.
+      rescue:
+        - name: Confirm the account check refused this target
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == expected_guard
+
+    - name: Reject a partially populated installation
+      block:
+        - name: Supply a pre-existing sudoers entry without an account
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-clean-host.yml
+          vars:
+            bootstrap_paths:
+              results:
+                - stat: {exists: false}
+                - stat: {exists: true}
+                - stat: {exists: false}
+
+        - name: Refuse unexpected acceptance of an occupied path
+          ansible.builtin.fail:
+            msg: The guard accepted a pre-existing path.
+      rescue:
+        - name: Confirm the installation path check refused this target
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == expected_guard

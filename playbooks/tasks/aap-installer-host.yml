@@ -1,0 +1,47 @@
+---
+- name: Trust the shared AutoDeploy CA
+  ansible.builtin.copy:
+    content: "{{ autodeploy_ca_cert }}"
+    dest: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Rebuild the trust store
+
+# Public DNS points the VM's name at the hypervisor; on the VM it must
+# resolve to the VM itself.
+- name: Resolve the VM's name to the VM
+  when: not (aap_from_scratch | default(false) | bool)
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_host }} {{ vm_fqdn }} {{ vm_name }}"
+
+- name: Install the installer's packages
+  ansible.builtin.dnf:
+    name: "{{ vm_packages }}"
+    state: present
+
+# The installer's prerequisite: a dedicated non-root account with sudo
+# (install guide, "Prepare the Red Hat Enterprise Linux host"); it is
+# also the service account of the AAP containers.
+- name: Create the installer account
+  ansible.builtin.user:
+    name: "{{ aap_install_user }}"
+
+- name: Allow the installer account passwordless sudo
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ aap_install_user }}"
+    owner: root
+    group: root
+    mode: "0440"
+    content: |
+      # Managed by aap-autodeploy-configascode
+      {{ aap_install_user }} ALL=(ALL) NOPASSWD: ALL
+    validate: /usr/sbin/visudo -cf %s
+
+# No module enables lingering for the rootless containers without a login.
+# See ../../docs/standalone-review.md#installer-execution.
+- name: Let the installer account's services run without a login
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ aap_install_user }}"]
+    creates: "/var/lib/systemd/linger/{{ aap_install_user }}"
