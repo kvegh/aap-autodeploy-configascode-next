@@ -1,0 +1,35 @@
+---
+- name: Calculate the archive checksum before extraction
+  ansible.builtin.stat:
+    path: "{{ image_archive }}"
+    checksum_algorithm: sha256
+  register: image_file
+
+- name: Reject incomplete or changed Drive content
+  ansible.builtin.assert:
+    that: image_file.stat.checksum == bootstrap_image.sha256
+    quiet: true
+
+- name: Create the image directory
+  ansible.builtin.file:
+    path: "{{ image_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Extract the verified Skopeo directory
+  ansible.builtin.unarchive:
+    src: "{{ image_archive }}"
+    dest: "{{ image_dir }}"
+    remote_src: true
+    extra_opts: [--no-same-owner, --no-overwrite-dir]
+
+- name: Calculate the original compressed image manifest digest
+  ansible.builtin.stat:
+    path: "{{ image_dir }}/manifest.json"
+    checksum_algorithm: sha256
+  register: image_manifest
+
+- name: Require the exact manifest referenced by Base
+  ansible.builtin.assert:
+    that: "'sha256:' ~ image_manifest.stat.checksum == image_expected"
+    quiet: true

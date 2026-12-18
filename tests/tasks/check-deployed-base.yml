@@ -1,11 +1,11 @@
 ---
 - name: Verify Base without launching any job or source update
   vars:
-    base_login:
-      host: "{{ aap_hostname }}"
-      aap_token: "{{ aap_oauthtoken }}"
-      verify_ssl: true
-    base_ee_name: "{{ aap_bootstrap_job_environment if aap_bootstrap_image_free | default(false) | bool else 'ee-proj-aap-cac' }}"
+    base_auth: >-
+      {{ {'aap_token': aap_oauthtoken} if aap_oauthtoken
+         else {'username': aap_username, 'password': aap_password} }}
+    base_login: "{{ base_auth | combine({'host': aap_hostname, 'verify_ssl': true}) }}"
+    base_ee_name: ee-proj-aap-cac
     base_jobs:
       Deploy defined UseCases to AAP:
         playbook: playbooks/usecase-deploy.yml
@@ -36,12 +36,15 @@
         inventory: AutoDeploy
         credentials: [AutoDeploy - Hypervisor SSH, AutoDeploy - CaC repository]
   block:
-    - name: Require an explicit HTTPS gateway and a nonempty token
+    - name: Require an explicit HTTPS gateway and authenticated verification
       ansible.builtin.assert:
         that:
           - aap_hostname is defined and aap_oauthtoken is defined
           - aap_hostname is string and aap_hostname is match('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$')
-          - aap_oauthtoken is string and aap_oauthtoken | trim | length > 0
+          - >-
+            (aap_oauthtoken is string and aap_oauthtoken | trim | length > 0) or
+            (aap_from_scratch | default(false) and bootstrap_create_tokens is false
+             and aap_username | length > 0 and aap_password | length > 0)
           - base_ee_name is string and base_ee_name | trim | length > 0
       no_log: true
 
@@ -92,11 +95,10 @@
       loop: "{{ base_inventories }}"
       no_log: true
 
-    - name: Verify the global default execution environment for a standard installation
+    - name: Verify the global default execution environment
       ansible.builtin.assert:
         that: >-
           (query('ansible.controller.controller_api', 'settings/system', **base_login) | first).DEFAULT_EXECUTION_ENVIRONMENT == base_ee.id
-      when: not (aap_bootstrap_image_free | default(false) | bool)
       no_log: true
 
     - name: Verify each job template's playbook, inventory, credentials and label

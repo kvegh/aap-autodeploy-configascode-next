@@ -1,0 +1,26 @@
+---
+# Gateway reveals a token only once. Never replace tokens on a partial run.
+- name: Read local token and credential metadata through the trusted Gateway
+  ansible.builtin.set_fact:
+    bootstrap_credentials: >-
+      {{ query('ansible.controller.controller_api', 'credentials',
+               query_params={'organization__name': 'Default', 'name__in': names | join(',')},
+               return_all=true, **login) }}
+    bootstrap_tokens: >-
+      {{ query('ansible.platform.gateway_api', 'tokens', return_all=true, **login)
+         | selectattr('description', 'in', descriptions) | list }}
+    bootstrap_owner: "{{ (query('ansible.platform.gateway_api', 'me', expect_one=true, **login) | first).id }}"
+  vars:
+    login:
+      host: "{{ aap_hostname }}"
+      username: "{{ aap_username }}"
+      password: "{{ aap_password }}"
+      verify_ssl: true
+    names: [Automation Hub community, Automation Hub rh-certified, Automation Hub validated, AutoDeploy - AAP API]
+    descriptions:
+      - Galaxy and registry credentials for this AAP's own hub
+      - MCP clients
+  no_log: true
+
+- name: Require either an empty target or a complete local credential set
+  ansible.builtin.import_tasks: bootstrap-token-check.yml

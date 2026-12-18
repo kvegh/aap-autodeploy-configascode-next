@@ -1,0 +1,52 @@
+---
+- name: Verify the offline image archive and the Base digest
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load the private archive pin
+      ansible.builtin.include_vars:
+        file: "{{ cac_repository_path }}/bootstrap-image.yml"
+        name: bootstrap_image
+      no_log: true
+
+    - name: Read the Base image without credentials
+      ansible.builtin.include_vars:
+        file: "{{ cac_repository_path }}/aap-content/base/controller_execution_environments.yaml"
+
+    - name: Verify the exact archive used to seed Hub
+      vars:
+        vm_fqdn: bootstrap.example.invalid
+        image_expected: "{{ controller_execution_environments[0].image.split('@') | last }}"
+        image_dir: "{{ test_dir.path }}/image"
+      block:
+        - name: Prepare temporary storage for the image
+          ansible.builtin.tempfile:
+            state: directory
+          register: test_dir
+
+        - name: Use the production checksum and extraction checks
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-image-extract.yml
+
+        - name: Exercise a digest-preserving transfer without contacting a registry
+          ansible.builtin.command:
+            argv: [skopeo, copy, --preserve-digests, "dir:{{ image_dir }}", "dir:{{ test_dir.path }}/copy"]
+            creates: "{{ test_dir.path }}/copy/manifest.json"
+
+        - name: Inspect the copy as in the final Hub check
+          ansible.builtin.command:
+            argv: [skopeo, inspect, --raw, "dir:{{ test_dir.path }}/copy"]
+            strip_empty_ends: false
+          changed_when: false
+          register: test_copy
+
+        - name: Require the exact Base digest
+          ansible.builtin.assert:
+            that: "'sha256:' ~ (test_copy.stdout | hash('sha256')) == image_expected"
+            quiet: true
+      always:
+        - name: Remove only the test directory
+          ansible.builtin.file:
+            path: "{{ test_dir.path }}"
+            state: absent
+          when: test_dir.path is defined

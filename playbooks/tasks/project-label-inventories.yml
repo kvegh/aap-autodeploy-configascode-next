@@ -5,8 +5,10 @@
   ansible.builtin.uri:
     url: "{{ aap_hostname }}/api/controller/v2/inventories/{{ project_inventory.id }}/labels/"
     method: POST
-    headers:
-      Authorization: "Bearer {{ project_label_token }}"
+    headers: "{{ {'Authorization': 'Bearer ' ~ project_label_token} if project_label_token else {} }}"
+    url_username: "{{ omit if project_label_token else aap_username }}"
+    url_password: "{{ omit if project_label_token else aap_password }}"
+    force_basic_auth: "{{ not project_label_token }}"
     use_netrc: false
     follow_redirects: none
     validate_certs: true
@@ -15,11 +17,10 @@
       id: "{{ inventory_label.id }}"
     status_code: 204
   vars:
-    label_login:
-      host: "{{ aap_hostname }}"
-      aap_token: "{{ project_label_token }}"
-      verify_ssl: true
-      expect_one: true
+    label_auth: >-
+      {{ {'aap_token': project_label_token} if project_label_token
+         else {'username': aap_username, 'password': aap_password} }}
+    label_login: "{{ label_auth | combine({'host': aap_hostname, 'verify_ssl': true, 'expect_one': true}) }}"
     inventory_org: "{{ item.organization.name | default(item.organization) }}"
     project_inventory: >-
       {{ query('ansible.controller.controller_api', 'inventories',

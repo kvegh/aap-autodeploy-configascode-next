@@ -1,0 +1,31 @@
+---
+# The bare AAP has no CMDB assignment. Install only the local content stage.
+# Reuse the normal filetree validation, labels and dispatch. Never start a job.
+- name: Inspect AutoDeploy before applying it to the standalone AAP
+  ansible.builtin.import_tasks: usecase-stages.yml
+  vars:
+    usecase_entry:
+      project_label: "{{ project_label }}"
+
+- name: Reject unexpected stages or an altered bootstrap selection
+  ansible.builtin.assert:
+    that:
+      - usecase_name == 'aap_autodeploy' and project_label == 'aap_autodeploy'
+      - usecase_stages == ['aap-content']
+      - usecase_root == (cac_scratch.path ~ '/usecases/aap_autodeploy')
+    quiet: true
+
+# filetree_read retains facts for missing types. Supply the previous resources
+# to the same reset that separates consecutive stages in the use case launcher.
+- name: Identify the previous platform and Base objects before reading AutoDeploy
+  ansible.builtin.set_fact:
+    usecase_resources: >-
+      {{ controller_configuration_filetree_read_tasks | map(attribute='var')
+         | intersect(query('ansible.builtin.varnames', '.')) }}
+  no_log: true
+
+- name: Install AutoDeploy with its own label and the existing Base inventory
+  ansible.builtin.include_tasks: usecase-apply.yml
+  vars:
+    usecase_stage: aap-content
+    dir_orgs_vars: "{{ usecase_root }}/aap-content"

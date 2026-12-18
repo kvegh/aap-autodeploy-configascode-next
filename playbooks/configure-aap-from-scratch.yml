@@ -1,0 +1,89 @@
+---
+# The first AAP already exists. Configure it through its trusted Gateway.
+# Use the downloaded configuration as data only. Never register the bootstrap host.
+- name: Prepare the standalone AAP configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_prompt:
+    - name: aap_base_password
+      prompt: Administrator password for the standalone AAP
+      private: true
+      unsafe: true
+  vars:
+    aap_from_scratch: true
+    aap_config_cac_dir: aap-config
+    aap_content_cac_dir: aap-content/base
+    aap_deployer_cac_dir: aap-content/usecase-deployer
+    project_label: aap_base
+  tasks:
+    - name: Validate the target and protected local inputs
+      ansible.builtin.import_tasks: tasks/bootstrap-inputs.yml
+
+    - name: Finish after local input checks in check mode
+      ansible.builtin.meta: end_play
+      when: ansible_check_mode
+
+    # The transfer requires the actual executables on this runner. A package
+    # list would miss an unusable binary, a missing path or a local install.
+    - name: Check both image transfer tools before downloading or issuing tokens
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop:
+        - [skopeo, --version]
+        - [rclone, version]
+      changed_when: false
+
+    - name: Configure the existing AAP from one temporary private download
+      block:
+        - name: Download the private repository with the local Git identity
+          ansible.builtin.import_tasks: tasks/private-repository-download.yml
+          vars:
+            git_inputs: "{{ bootstrap_git_data.content | b64decode | from_yaml }}"
+            counter_git_username: "{{ git_inputs.counter_git_username }}"
+            counter_git_token: "{{ git_inputs.counter_git_token }}"
+
+        - name: Require the current private layout before contacting AAP
+          ansible.builtin.import_tasks: tasks/bootstrap-checkout.yml
+
+        - name: Read shared metadata without importing any inventory hosts
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/inventory/group_vars/all/{{ item }}.yml"
+          loop: [cmdb, dns]
+          no_log: true
+
+        - name: Read the deployment catalog from the same revision
+          ansible.builtin.include_vars:
+            file: "{{ cac_scratch.path }}/{{ cmdb_state_path }}"
+            name: bootstrap_cmdb
+          no_log: true
+
+        - name: Require the selected AutoDeploy configuration and Base survey entries
+          ansible.builtin.assert:
+            that:
+              - bootstrap_cmdb.usecase_catalog.aap_autodeploy.project_label == 'aap_autodeploy'
+              - bootstrap_cmdb.usecase_catalog.aap_autodeploy.repository == cac_repository
+              - bootstrap_cmdb.usecase_catalog.aap_autodeploy.ref == cac_repository_ref
+              - "'tra-dev' in bootstrap_cmdb.usecase_catalog"
+            quiet: true
+          no_log: true
+
+        - name: Set the explicit Gateway address and the existing Base Vault credential
+          ansible.builtin.set_fact:
+            vm_fqdn: "{{ aap_bootstrap_fqdn }}"
+            aap_cac_vault_secret: "{{ lookup('ansible.builtin.file', lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE'), lstrip=true) }}"
+          no_log: true
+
+        - name: Apply the same platform configuration as stage 60
+          ansible.builtin.import_tasks: tasks/aap-platform-config.yml
+
+        - name: Apply stage 70 and the AutoDeploy use case
+          ansible.builtin.import_tasks: tasks/aap-base-content-config.yml
+      always:
+        - name: Remove only this run's downloaded private configuration
+          ansible.builtin.file:
+            path: "{{ cac_downloaded_scratch.path }}"
+            state: absent
+          when: cac_downloaded_scratch.path is defined
+          no_log: true

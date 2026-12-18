@@ -1,0 +1,69 @@
+---
+- name: Render Base and the standalone AutoDeploy content without a controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cac_scratch:
+      path: "{{ bootstrap_test_checkout | realpath }}"
+    cac_repository: example/config
+    cac_repository_ref: main
+    dns_zone: example.invalid
+    cmdb_state_path: cmdb_state.yml
+    cmdb_file_comment: "---\n"
+    controller_configuration_filetree_read_layout: create
+    aap_from_scratch: true
+    aap_base_cmdb:
+      usecase_catalog:
+        aap_autodeploy: {}
+        tra-dev: {}
+    vaulted_controller_credentials_hetzner_robot_username: sample
+    vaulted_controller_credentials_hetzner_robot_password: sample
+    vaulted_controller_credentials_godaddy_dns_api_token: sample
+    vaulted_controller_credentials_google_drive_rclone_conf: sample
+  tasks:
+    - name: Require offline check mode before reading content
+      ansible.builtin.assert:
+        that: ansible_check_mode and bootstrap_test_checkout is directory
+
+    - name: Verify the private configuration layout
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-checkout.yml
+
+    - name: Read the Base jobs before adding AutoDeploy
+      ansible.builtin.include_role:
+        name: infra.aap_configuration_extended.filetree_read
+        public: true
+        apply:
+          no_log: true
+      vars:
+        dir_orgs_vars: "{{ cac_scratch.path }}/aap-content/usecase-deployer"
+
+    - name: Check that seven Base jobs and both inventories loaded
+      ansible.builtin.assert:
+        that:
+          - controller_templates | length == 7
+          - controller_inventories | length == 2
+          - controller_projects | length == 2
+          - controller_projects | map(attribute='default_environment') | unique | list == ['ee-proj-aap-cac']
+          - controller_templates | map(attribute='execution_environment') | unique | list == ['ee-proj-aap-cac']
+
+    - name: Run the standalone content path without dispatch
+      ansible.builtin.include_tasks: ../playbooks/tasks/bootstrap-autodeploy.yml
+      vars:
+        usecase_name: aap_autodeploy
+        project_label: aap_autodeploy
+        usecase_root: "{{ cac_scratch.path }}/usecases/aap_autodeploy"
+
+    - name: Check that only the AutoDeploy resources remain for dispatch
+      ansible.builtin.assert:
+        that:
+          - controller_projects | map(attribute='name') | list == ['AutoDeploy']
+          - controller_templates | length == 16
+          - controller_workflows | length == 4
+          - controller_templates | rejectattr('labels', 'contains', 'aap_autodeploy') | length == 0
+          - controller_workflows | rejectattr('labels', 'contains', 'aap_autodeploy') | length == 0
+          - controller_inventories | length == 0
+          - controller_inventory_sources | length == 0
+          - controller_projects[0].default_environment == 'ee-proj-aap-cac'
+          - controller_templates | map(attribute='execution_environment') | unique | list == ['ee-proj-aap-cac']
+        quiet: true

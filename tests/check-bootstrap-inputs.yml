@@ -1,0 +1,65 @@
+---
+# Use a synthetic external mode-0600 ANSIBLE_VAULT_PASSWORD_FILE and a
+# separate mode-0600 Git file containing only the two synthetic fields.
+- name: Check the actual standalone bootstrap input guards without API access
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_bootstrap_git_file: "{{ bootstrap_test_git_file }}"
+    cac_repository: example/config
+    cac_repository_ref: main
+    aap_bootstrap_fqdn: bootstrap.example.invalid
+    aap_base_user: fixture-admin
+    aap_base_password: fixture-only-bootstrap-password
+  tasks:
+    - name: Accept valid standalone inputs through the production tasks
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+
+    - name: Reject a conflicting target before any configuration work
+      block:
+        - name: Execute the production guard with a different target
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+          vars:
+            vm_fqdn: different.example.invalid
+
+        - name: Reject an unexpectedly accepted conflicting target
+          ansible.builtin.fail:
+            msg: The conflicting target was incorrectly accepted.
+      rescue:
+        - name: Require rejection at the actual API identity guard
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require a local runner and explicit API identity'
+            quiet: true
+
+    - name: Reject a managed deployment selection in standalone mode
+      block:
+        - name: Execute the production guard with a managed version
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+          vars:
+            autodeploy_deployment_version: v99
+
+        - name: Reject an unexpectedly accepted managed version
+          ansible.builtin.fail:
+            msg: The managed version was incorrectly accepted.
+      rescue:
+        - name: Require rejection before the standalone configuration stages
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require a local runner and explicit API identity'
+            quiet: true
+
+    - name: Refuse to treat the Vault password file as Git credentials
+      block:
+        - name: Pass one path for both protected inputs
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-inputs.yml
+          vars:
+            aap_bootstrap_git_file: "{{ lookup('ansible.builtin.config', 'DEFAULT_VAULT_PASSWORD_FILE') }}"
+
+        - name: Refuse an unexpectedly accepted shared input
+          ansible.builtin.fail:
+            msg: The guard accepted identical input paths.
+      rescue:
+        - name: Require rejection at the input file guard
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the private GitHub repository and both protected local input files'
+            quiet: true

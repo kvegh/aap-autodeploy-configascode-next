@@ -1,0 +1,34 @@
+---
+# Both trees define credentials. The filetree reader retains missing types.
+# A missing Base credential file must never select the previous Hub credentials.
+- name: Discard the platform credential list before reading Base
+  ansible.builtin.set_fact:
+    controller_credentials: []
+    __populate_controller_credentials: []
+  when: aap_from_scratch | default(false)
+  no_log: true
+
+- name: Read the base content tree
+  ansible.builtin.include_role:
+    name: infra.aap_configuration_extended.filetree_read
+    apply:
+      no_log: true
+  vars:
+    controller_configuration_filetree_read_tasks:
+      - {name: hub_ee_repositories, var: hub_ee_repositories, tags: [repos]}
+      - {name: hub_collection_repositories, var: hub_collection_repositories, tags: [collectionsrep]}
+      - {name: controller_credential_types, var: controller_credential_types, tags: [credential_types]}
+      - {name: controller_credentials, var: controller_credentials, tags: [credentials]}
+      - {name: controller_execution_environments, var: controller_execution_environments, tags: [execution_environments]}
+
+- name: Require the same local registry credential and pinned environment for both paths
+  ansible.builtin.assert:
+    that:
+      - controller_execution_environments | map(attribute='name') | list == ['ee-proj-aap-cac']
+      - controller_execution_environments[0].credential == 'Automation Hub registry'
+      - controller_execution_environments[0].image.startswith(vm_fqdn ~ '/ee-proj-aap-cac@sha256:')
+      - controller_credentials | selectattr('name', 'equalto', 'Automation Hub registry') | list | length == 1
+      - (hub_ee_repositories | default([]) | length == 0) == (aap_from_scratch | default(false))
+    fail_msg: Check the Base image definitions. Only managed installations sync the image from an origin.
+    quiet: true
+  no_log: true

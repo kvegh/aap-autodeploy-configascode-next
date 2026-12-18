@@ -1,5 +1,71 @@
 # Design decisions history
 
+## Starting point and shared Base isolation — 2026-12-18 CET
+
+The user clarified that the starting point is an existing RHEL VM without
+a subscription. This supersedes assuming an installed Gateway at the start
+of the full process. The current CLI covers only post-installation AAP
+configuration. Network handling awaits the user's decision. RHEL registration
+and AAP installation are outside this working change.
+
+In one play, the CoP reader retains facts from stage 60. The dispatcher
+checks whether a variable exists, which could apply platform settings twice.
+Use the same explicit role selection as the deployer step. Clear the
+overlapping credential list before reading Base and retain the separate
+long-running sync tasks. A new Base object type must be added explicitly.
+Exact decision times and implementation commit are unknown.
+
+## Local inputs for the first AAP — 2026-12-18 CET
+
+The user specified local Git credentials in a file and the existing external
+Vault password file. The command uses the Git file for the initial download.
+A private checkout no longer needs to exist on the runner. Both stages share
+the same temporary copy. The task bodies moved from the two managed plays
+to shared files so one native Ansible block can remove the directory after
+success or failure. The managed plays retain their inventory guard and normal
+credential source. Forced termination can still prevent cleanup. The exact
+decision time and implementation commit are unknown.
+
+## First and managed AAP configuration parity — 2026-12-18 CET
+
+The user confirmed the same AAP configuration for both installation paths.
+Use the normal local Hub and API credentials. Keep the existing per-VM
+encrypted credentials for managed targets. Do not invent a managed VM or
+another token file for the manual AAP. The tradeoff is that the normal use
+case survey cannot select that AAP as a target. The standalone play applies
+AutoDeploy content directly from the matching private configuration. Reject
+incomplete token sets on a repeat because an issued token cannot be recovered
+through the API. No rotation or temporary token was authorized.
+
+The user then directed that Google Drive supply the required execution
+environment to the first Hub. This supersedes using a stock job image instead
+of the custom environment. Both paths retain the local registry credential,
+the same pinned image, global default and project collection downloads.
+Only managed installations sync that image from another Hub. This avoids
+runtime differences but requires an accessible verified image on Drive.
+Exact decision times and implementation commit are unknown. This working
+revision has no live acceptance result.
+
+## Standalone configuration review — 2026-12-17 CET
+
+The operator starts with an existing manually installed Gateway and no source
+controller. Preserve the 2026-12-16 decision to keep the bare host out of the
+managed inventory, CMDB and credential files. The legacy wrapper at 2e7bc76
+assumes a target inventory and a token registry. Its localhost facts cannot
+reach NEXT's hypervisor-only plays. Import the shared stages on localhost
+instead. Apply only AutoDeploy content directly from the same private checkout.
+The normal use case launcher requires a registered target, so using it here
+would create a false assignment.
+
+At 23:35 CET the user selected the existing external Vault password file.
+A separate Vault prompt would duplicate the established source. Validate the
+runner's source before launching Ansible because Ansible reads it at startup.
+At 23:36 CET the user confirmed project collection downloads for bootstrap.
+The initial AAP cannot rely on another AAP to supply a custom job image.
+The runtime must already support the pinned collections. Its compatibility
+and fresh deployment remain unverified. The scope for subsequent installations
+and token handling on repeat runs still require decisions.
+
 ## Exercise the primary controller through a native test entry — 2026-12-17 CET
 
 Version1.18.0 adds the missing bounded acceptance entry for the already approved

@@ -1,0 +1,48 @@
+---
+- name: Create tokens only when both the Gateway and the Controller are empty
+  ansible.builtin.set_fact:
+    bootstrap_create_tokens: "{{ bootstrap_credentials | length == 0 and bootstrap_tokens | length == 0 }}"
+
+- name: Require the original local credentials before preserving their inputs
+  when: not bootstrap_create_tokens
+  block:
+    - name: Refuse partial, duplicate, expired or foreign tokens
+      ansible.builtin.assert:
+        that:
+          - bootstrap_tokens | length == 2
+          - bootstrap_tokens | map(attribute='user') | unique == [bootstrap_owner]
+          - bootstrap_tokens | map(attribute='application') | unique == [none]
+          - bootstrap_tokens | selectattr('description', 'equalto', hub_description) | map(attribute='scope') | list == ['read']
+          - bootstrap_tokens | selectattr('description', 'equalto', 'MCP clients') | map(attribute='scope') | list == ['write']
+          - bootstrap_tokens | map(attribute='expires') | min > now(utc=true, fmt='%Y-%m-%dT%H:%M:%S')
+          - bootstrap_credentials | length == 4
+        quiet: true
+      vars:
+        hub_description: Galaxy and registry credentials for this AAP's own hub
+      no_log: true
+
+    - name: Require the local Hub endpoints and stored tokens
+      ansible.builtin.assert:
+        that:
+          - matches | length == 1
+          - credential.summary_fields.credential_type.name == 'Ansible Galaxy/Automation Hub API Token'
+          - credential.inputs.url == aap_hostname ~ '/api/galaxy/content/' ~ item ~ '/'
+          - credential.inputs.token == '$encrypted$'
+        quiet: true
+      vars:
+        matches: "{{ bootstrap_credentials | selectattr('name', 'equalto', 'Automation Hub ' ~ item) | list }}"
+        credential: "{{ matches | first }}"
+      loop: [community, rh-certified, validated]
+      no_log: true
+
+    - name: Require the local API endpoint and stored token
+      ansible.builtin.assert:
+        that:
+          - credential.summary_fields.credential_type.name == 'Red Hat Ansible Automation Platform'
+          - credential.inputs.host == aap_hostname
+          - credential.inputs.verify_ssl | bool
+          - credential.inputs.oauth_token == '$encrypted$'
+        quiet: true
+      vars:
+        credential: "{{ bootstrap_credentials | selectattr('name', 'equalto', 'AutoDeploy - AAP API') | first }}"
+      no_log: true

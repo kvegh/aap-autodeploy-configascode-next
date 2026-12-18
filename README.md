@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.0** is in development. We are porting AutoDeploy stage by
+Version **1.20.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -859,6 +859,105 @@ The companion tests `check-install-bindings.yml`, `check-base-platform.yml`,
 `check-external-services.yml` and `check-vm-bindings.yml` use local sample
 data. They check configuration independently of the live installation.
 
+### Standalone bootstrap
+
+The first target is an existing RHEL VM without a subscription. RHEL
+registration, network setup and AAP installation must precede the steps
+below. The networking decision is pending. This revision implements only the
+post-installation configuration of an AAP with a trusted HTTPS Gateway.
+See the [review findings](docs/standalone-review.md). Do not start a live
+installation from this revision.
+
+For the post-installation step, supply the AAP DNS name, its admin
+username, the private GitHub repository and branch, an external Git credentials
+file and the existing external Vault password file. Use a runner with the
+project collections and a trusted TLS chain. Before starting Ansible, check
+that both input files use distinct absolute paths outside Git. Each must
+be a regular, non-executable file owned by the runner, mode 0600. Reject
+links. Ansible reads `ANSIBLE_VAULT_PASSWORD_FILE` before the first task.
+
+The local Git YAML file contains only `counter_git_username` and
+`counter_git_token`. The latter needs read access to the private repository.
+Pass the file path in `aap_bootstrap_git_file`. Do not put credentials on
+the command line. The playbook prompts privately for the AAP password.
+The CLI downloads the requested private ref once. The catalog entry must
+match that repository and ref. The shared Base tasks use that one copy.
+The play removes its temporary directory on success and handled failure.
+An abrupt process or host stop can leave the restricted directory behind.
+Do not start a second run while the first run is active.
+
+The CLI selects localhost for both stages and uses the trusted HTTPS Gateway.
+Stage 60 applies the AAP subscription, organization and Hub configuration.
+Stage 70 clears the platform credential list. It reads and applies only
+the Base repositories, credential types, credentials and execution environment.
+This prevents a second application of the platform settings in the same play.
+Stage 70 uses the same local Hub registry credential and pinned
+`ee-proj-aap-cac` job environment as a managed AAP. The first installation
+requires the image from Google Drive because there is no upstream Hub.
+The CLI runner needs [Skopeo](https://github.com/containers/skopeo/blob/main/docs/skopeo.1.md)
+and [rclone](https://rclone.org/commands/rclone_version/) on its PATH.
+A normal run checks both executables before downloading the private
+configuration or issuing tokens. Check mode skips the executables. The
+private repository must contain `bootstrap-image.yml` at its root.
+See [image preparation and verification](docs/bootstrap-image.md).
+Managed installations retain the normal upstream sync. Both paths use the
+same global default, Hub collection sync, Base projects and shared jobs.
+Enable [collection downloads during project updates](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/pdfs/aap-develop-2-7-pdf.pdf#page=187).
+
+After Base verification, the standalone entry applies only the
+`aap_autodeploy/aap-content` tree with its own label. It does not launch a
+guest, assign a version, write the CMDB or add an inventory host. Therefore
+the first AAP can deploy to managed targets but cannot itself be selected
+as a target in **Deploy defined UseCases to AAP**.
+
+The first run creates the two ordinary [Gateway tokens](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/secure-con_controller_api_oauth2_token).
+The three Hub credentials and the local AAP API credential retain them.
+Only managed AAPs also need a vaulted per-VM token file for remote deployment.
+On a standalone repeat, the CLI checks the owner, scopes, expiry, local URLs,
+credential types and masked inputs. It uses the supplied administrator login
+for checks and preserves credential inputs. Masked values cannot prove the
+tokens still work. If the run stops with a partial or inconsistent token set,
+inspect the Gateway tokens and Controller credentials before recovery.
+The playbook refuses to replace or duplicate them. Do not retry a partial
+initial setup until the owner has resolved the mismatch.
+
+Run the local checks below from the public checkout. Use separate synthetic
+files for the Vault password and Git inputs. Set `ANSIBLE_VAULT_PASSWORD_FILE`
+to the synthetic Vault file. Enter a dummy administrator password for the
+CLI check. Use a matching test checkout for the content test. These checks
+require no real credentials and launch no remote operations.
+
+```sh
+ansible-playbook --check -i localhost, tests/check-bootstrap-inputs.yml \
+  -e bootstrap_test_git_file=/protected/test-git.yml
+ansible-playbook --check -i localhost, playbooks/configure-aap-from-scratch.yml \
+  -e aap_bootstrap_git_file=/protected/test-git.yml -e aap_base_user=admin \
+  -e cac_repository=example/config -e cac_repository_ref=main \
+  -e aap_bootstrap_fqdn=bootstrap.example.invalid
+ansible-playbook --check -i localhost, tests/check-bootstrap-tokens.yml
+ansible-playbook --check -i localhost, tests/check-bootstrap-base.yml \
+  -e bootstrap_test_checkout=/path/to/private-checkout
+ansible-playbook --check -i localhost, tests/check-bootstrap-content.yml \
+  -e bootstrap_test_checkout=/path/to/private-checkout
+```
+
+The first test expects three rescued rejections. The CLI check skips all API
+operations. The token test checks first and repeat runs with synthetic metadata
+and expects two handled refusals. The Base test retains sample stage 60 facts
+and checks that stage 70 selects only Base resources. Add
+`-e '{"aap_from_scratch": false}'` to that test for the managed path.
+The content test checks both Base projects,
+seven shared jobs, resource isolation, labels, the AutoDeploy project, its
+sixteen jobs and four workflows. All jobs use the shared environment. An
+exit code other than zero indicates failure.
+
+Live acceptance requires a separately authorized clean target and repeat
+run on the same release. Verify subscription, actual dependency downloads,
+Base and AutoDeploy job bindings, credential preservation and the first
+managed AAP through Base. Compare the private inventory, credential files
+and CMDB before and after the bootstrap. The local checks cannot establish
+those outcomes.
+
 ### Verify deployed Base
 
 Stage 70 verifies the deployed objects using the assigned AAP's existing
@@ -870,15 +969,14 @@ To repeat only the read-only object checks, use the project's installed
 collections and a protected variables
 file outside Git. Set `aap_hostname` to the explicit HTTPS Gateway URL
 and `aap_oauthtoken` to a Gateway token with read access to the controller
-objects and system settings. For an image-free installation also supply
-`aap_bootstrap_image_free: true` and `aap_bootstrap_job_environment`.
+objects and system settings.
 
 ```sh
 ansible-playbook -i localhost, tests/check-deployed-base.yml -e @/protected/base-check.yml
 ```
 
 Expect exit code zero and no failed tasks. The check verifies project
-sync results, the default execution environment for standard installs,
+sync results, the default execution environment,
 both inventories and their labels, the Git source settings, all seven Base
 templates and the Define new VM and Deploy defined VMs surveys. It checks each job
 for the expected playbook, credentials and label. It does not launch a VM job,
@@ -994,8 +1092,7 @@ Open steps (the step numbers are the ones the history uses):
 - [Deploy defined UseCases to AAP](#use-case-launcher) has a generic playbook and Base
   template. Base offers the two reviewed choices. The
   live use case test is pending.
-6. Bootstrap port (`configure-aap-from-scratch.yml`): purpose and flow decided
-   2026-12-16; port open.
+6. [Standalone bootstrap](#standalone-bootstrap) is in development. Live acceptance is pending.
 7. Use-case alignment: aiops and sniper move to the inventory model.
 8. Implement the [end-to-end test](#acceptance-tests) and finish the operator instructions.
 9. Swap of the repository names and end-to-end test.

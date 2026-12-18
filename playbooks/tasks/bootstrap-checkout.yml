@@ -1,0 +1,25 @@
+---
+- name: Inspect the required private configuration paths
+  ansible.builtin.stat:
+    path: "{{ cac_scratch.path }}/{{ item.path }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop:
+    - {path: credentials/all_creds.yml, kind: isreg}
+    - {path: bootstrap-image.yml, kind: isreg}
+    - {path: aap-config, kind: isdir}
+    - {path: aap-content/base, kind: isdir}
+    - {path: aap-content/usecase-deployer, kind: isdir}
+    - {path: usecases/aap_autodeploy/aap-content, kind: isdir}
+    - {path: inventory/group_vars/all/cmdb.yml, kind: isreg}
+    - {path: inventory/group_vars/all/dns.yml, kind: isreg}
+  register: aap_bootstrap_private_paths
+
+- name: Require the current private configuration layout
+  ansible.builtin.assert:
+    that: item.stat[item.item.kind] | default(false)
+    fail_msg: The selected private checkout lacks a required configuration file or directory.
+    quiet: true
+  loop: "{{ aap_bootstrap_private_paths.results }}"

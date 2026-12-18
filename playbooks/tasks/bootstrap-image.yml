@@ -1,0 +1,103 @@
+---
+# Hub's repository and image modules can sync registries or edit tags, but
+# cannot import a Drive archive. See docs/bootstrap-image.md for the transfer.
+- name: Read the private Drive location and archive checksum
+  ansible.builtin.include_vars:
+    file: "{{ cac_scratch.path }}/bootstrap-image.yml"
+    name: bootstrap_image
+  no_log: true
+
+- name: Verify the first AAP's job image
+  vars:
+    image_expected: "{{ controller_execution_environments[0].image.split('@') | last }}"
+    image_ref: "docker://{{ vm_fqdn }}/ee-proj-aap-cac:{{ bootstrap_image.tag }}"
+    image_auth: "{{ image_scratch.path }}/auth.json"
+    image_archive: "{{ image_scratch.path }}/image.tar"
+    image_dir: "{{ image_scratch.path }}/image"
+  block:
+    - name: Require a pinned archive and local registry destination
+      ansible.builtin.assert:
+        that:
+          - aap_from_scratch | bool and inventory_hostname == 'localhost'
+          - vm_fqdn == aap_bootstrap_fqdn
+          - image_expected is match('^sha256:[0-9a-f]{64}$')
+          - bootstrap_image.tag is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+          - bootstrap_image.sha256 is match('^[0-9a-f]{64}$')
+          - bootstrap_image.remote is match('^[a-zA-Z0-9_]+:[a-zA-Z0-9_./-]+[.]tar$')
+          - "'..' not in bootstrap_image.remote"
+        quiet: true
+
+    - name: Allocate a private working directory for this transfer
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .bootstrap-image
+      register: image_scratch
+
+    - name: Authenticate to this AAP's Hub with the existing admin login
+      ansible.builtin.command:
+        argv: [skopeo, login, --tls-verify=true, --authfile, "{{ image_auth }}", --username, "{{ aap_username }}", --password-stdin, "{{ vm_fqdn }}"]
+        stdin: "{{ aap_password }}"
+      changed_when: false
+      no_log: true
+
+    - name: Check the target tag and allow only an explicitly absent image
+      ansible.builtin.command:
+        argv: &inspect_image [skopeo, inspect, --tls-verify=true, --authfile, "{{ image_auth }}", --raw, "{{ image_ref }}"]
+        strip_empty_ends: false
+      register: image_before
+      changed_when: false
+      failed_when: >-
+        image_before.rc != 0 and
+        not (image_before.stderr | lower is search('manifest unknown|name unknown|repository name not known'))
+      no_log: true
+
+    - name: Refuse to replace a different image under the same tag
+      ansible.builtin.assert:
+        that: "image_before.rc != 0 or 'sha256:' ~ (image_before.stdout | hash('sha256')) == image_expected"
+        quiet: true
+
+    - name: Populate the local Hub only when the image is absent
+      when: image_before.rc != 0
+      block:
+        - name: Write the existing temporary Drive configuration
+          ansible.builtin.copy:
+            content: "{{ vaulted_controller_credentials_google_drive_rclone_conf }}"
+            dest: "{{ image_scratch.path }}/rclone.conf"
+            mode: "0600"
+          no_log: true
+          diff: false
+
+        - name: Download only the selected execution image
+          ansible.builtin.command:
+            argv: [rclone, --config, "{{ image_scratch.path }}/rclone.conf", copyto, "{{ bootstrap_image.remote }}", "{{ image_archive }}"]
+            creates: "{{ image_archive }}"
+          no_log: true
+
+        - name: Check the archive and the Base digest before upload
+          ansible.builtin.import_tasks: bootstrap-image-extract.yml
+
+        - name: Copy the verified image without recompression
+          ansible.builtin.command:
+            argv: [skopeo, copy, --preserve-digests, --dest-tls-verify=true, --dest-authfile, "{{ image_auth }}", "dir:{{ image_dir }}", "{{ image_ref }}"]
+          changed_when: true
+          no_log: true
+
+        - name: Read the newly published manifest from the target Hub
+          ansible.builtin.command:
+            argv: *inspect_image
+            strip_empty_ends: false
+          register: image_after
+          changed_when: false
+          no_log: true
+
+        - name: Confirm the served digest before configuring jobs
+          ansible.builtin.assert:
+            that: "'sha256:' ~ (image_after.stdout | hash('sha256')) == image_expected"
+            quiet: true
+  always:
+    - name: Remove this transfer's private files
+      ansible.builtin.file:
+        path: "{{ image_scratch.path }}"
+        state: absent
+      when: image_scratch.path is defined
+      no_log: true

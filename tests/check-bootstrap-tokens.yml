@@ -1,0 +1,84 @@
+---
+# Synthetic API metadata only. Never contact an AAP or read a credential file.
+- name: Verify first and repeat token decisions without a controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    aap_hostname: https://bootstrap.example.invalid
+    bootstrap_owner: 1
+    bootstrap_credentials:
+      - name: AutoDeploy - AAP API
+        summary_fields:
+          credential_type: {name: Red Hat Ansible Automation Platform}
+        inputs: {host: "https://bootstrap.example.invalid", verify_ssl: true, oauth_token: '$encrypted$'}
+      - name: Automation Hub community
+        summary_fields: &hub_type
+          credential_type: {name: Ansible Galaxy/Automation Hub API Token}
+        inputs: {url: "https://bootstrap.example.invalid/api/galaxy/content/community/", token: '$encrypted$'}
+      - name: Automation Hub rh-certified
+        summary_fields: *hub_type
+        inputs: {url: "https://bootstrap.example.invalid/api/galaxy/content/rh-certified/", token: '$encrypted$'}
+      - name: Automation Hub validated
+        summary_fields: *hub_type
+        inputs: {url: "https://bootstrap.example.invalid/api/galaxy/content/validated/", token: '$encrypted$'}
+    bootstrap_tokens:
+      - description: Galaxy and registry credentials for this AAP's own hub
+        user: 1
+        application: null
+        scope: read
+        expires: "2099-01-01T00:00:00Z"
+      - description: MCP clients
+        user: 1
+        application: null
+        scope: write
+        expires: "2099-01-01T00:00:00Z"
+  tasks:
+    - name: Inspect a clean installation
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-token-check.yml
+      vars:
+        bootstrap_credentials: []
+        bootstrap_tokens: []
+
+    - name: Require first-run token creation
+      ansible.builtin.assert:
+        that: bootstrap_create_tokens
+
+    - name: Inspect the same installation after a successful run
+      ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-token-check.yml
+
+    - name: Require token preservation on a complete installation
+      ansible.builtin.assert:
+        that: not bootstrap_create_tokens
+
+    - name: Reject an interrupted installation before any new token is created
+      block:
+        - name: Inspect a run with tokens and no credentials
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-token-check.yml
+          vars:
+            bootstrap_credentials: []
+
+        - name: Fail if partial data is accepted
+          ansible.builtin.fail:
+            msg: The guard accepted an incomplete set.
+      rescue:
+        - name: Verify the exact refusal
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Refuse partial, duplicate, expired or foreign tokens'
+              - not bootstrap_create_tokens
+
+    - name: Reject a credential pointing to another AAP
+      block:
+        - name: Inspect mismatched Hub URLs
+          ansible.builtin.import_tasks: ../playbooks/tasks/bootstrap-token-check.yml
+          vars:
+            aap_hostname: https://other.example.invalid
+
+        - name: Fail if the wrong URLs are accepted
+          ansible.builtin.fail:
+            msg: The guard accepted a foreign URL.
+      rescue:
+        - name: Verify the refusal at the Hub guard
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Require the local Hub endpoints and stored tokens'

@@ -1,0 +1,56 @@
+---
+- name: Check that the standalone Base dispatch excludes retained platform facts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    dir_orgs_vars: "{{ bootstrap_test_checkout }}/aap-content/base"
+    controller_configuration_filetree_read_layout: create
+    aap_from_scratch: true
+    vm_fqdn: bootstrap.example.invalid
+    aap_base_user: fixture-admin
+    aap_base_password: fixture-only
+    aap_base_tokens: {mcp: fixture-only, hub: fixture-only}
+    aap_cac_vault_secret: fixture-only
+    vaulted_controller_credentials_red_hat_subscription_activation_key: sample
+    vaulted_controller_credentials_red_hat_subscription_org_id: sample
+    vaulted_github_token_aap_autodeploy_configascode_secrets: sample
+    vaulted_linux_login: sample
+    vaulted_windows_login: sample
+  tasks:
+    - name: Require offline check mode and the matching Base tree
+      ansible.builtin.assert:
+        that: ansible_check_mode and dir_orgs_vars is directory
+
+    - name: Simulate the organization, Hub and credential facts retained after stage 60
+      ansible.builtin.set_fact:
+        aap_organizations: [{name: Default}]
+        hub_collection_remotes: [{name: community}]
+        hub_ee_registries: []
+        controller_credentials: [{name: Automation Hub community}]
+        __populate_controller_credentials: [{name: Automation Hub community}]
+
+    - name: Run the shared stage 70 reader without dispatch
+      ansible.builtin.import_tasks: ../playbooks/tasks/aap-base-read.yml
+
+    - name: Check credential separation and the role list passed to the dispatcher
+      ansible.builtin.assert:
+        that:
+          - aap_organizations | length == 1 and hub_collection_remotes | length == 1
+          - "'Automation Hub community' not in controller_credentials | map(attribute='name')"
+          - "'AutoDeploy - AAP API' in controller_credentials | map(attribute='name')"
+          - >-
+            base_roles | map(attribute='role') | list ==
+            ['hub_ee_repository', 'hub_collection_repository', 'controller_credential_types',
+             'controller_credentials', 'controller_execution_environments']
+          - >-
+            base_roles | map(attribute='var') | list ==
+            ['hub_ee_repositories', 'hub_collection_repositories', 'controller_credential_types',
+             'controller_credentials', 'controller_execution_environments']
+        quiet: true
+      vars:
+        base_file: "{{ playbook_dir }}/../playbooks/tasks/aap-base-content-config.yml"
+        base: "{{ (lookup('ansible.builtin.file', base_file) | from_yaml) | first }}"
+        dispatch: "{{ base.block | selectattr('name', 'equalto', 'Apply the base content tree') | first }}"
+        base_roles: "{{ dispatch.vars.aap_configuration_dispatcher_roles }}"
+      no_log: true
