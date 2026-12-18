@@ -13,6 +13,8 @@ The existing demo CA and required shared installer passwords remain a risk
 on temporary systems. The installer omits optional service credentials.
 Offline checks do not establish live installation or repeat behavior.
 
+Implementation `8e4689ca36630afd8d839b880daead39337134a7` was verified on `standalone-bootstrap-jpyi`.
+
 ## Temporary AAP installer passwords — 2026-12-18 09:39 CET
 
 After discussing the risk of reuse, the user accepted the existing managed
