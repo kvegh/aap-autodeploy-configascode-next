@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Add hypervisor access when creating RHEL guests — recorded 2026-12-18 08:42 CET
+
+The user requested one dedicated Ed25519 pair under the personal account
+on each hypervisor. Version 1.20.0 keeps the existing guest login and its
+declared keys. It adds only the verified public key. The standalone host
+bootstrap alone would miss additional VMs on existing hypervisors. The shared
+RHEL role therefore prepares the pair before creating any new guest. A short
+local lock prevents parallel controllers from replacing each other's keys.
+The private key remains on its host. The owner must protect it because it
+grants access to the guest automation account with passwordless sudo.
+The user selected the first AAP version after rebuild for the short
+hostname on 2026-12-18 at approximately 08:44 CET. Keeping that suffix
+across later deployments prevents an unrelated guest from renaming its
+owner. The DNS and inventory identities stay stable. Existing guests
+remain unchanged by the creation role. Offline checks passed
+for simultaneous requests, reuse, unsafe or incomplete pairs, mismatches,
+key restrictions, owner refusal, versioned guests and strict lint. The source
+change awaits publication and live verification.
+
 ## Enforce the shared TRA account — recorded 2026-12-18 08:30 CET
 
 The user requires every TRA installation to run CCNG as `ccng`.

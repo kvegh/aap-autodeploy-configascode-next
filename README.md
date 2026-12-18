@@ -1,15 +1,59 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.19.4** is in development. We are porting AutoDeploy stage by
+Version **1.20.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
 
+## Hypervisor access to new RHEL guests
+
+Supply `host_vm_key_owner` from protected configuration. Select one existing
+personal account in `host_users` with wheel membership. The user requires
+Vault encryption of account names. The private configuration and job
+bindings are pending. Do not deploy this branch before they are ready.
+**Deploy defined VMs** keeps the configured automation keys.
+It also authorizes the public key from the selected account's
+`~/.ssh/ansible-id_ed25519` pair. The private key stays on that hypervisor.
+The [RHEL VM role](playbooks/roles/rhel_vm/README.md) creates the pair once
+on first use. A partial or unsafe pair stops creation before DHCP or disk
+changes. Check the files as the owner. Never overwrite an existing pair.
+
+This applies to both AAP deployment workflows, TRA-dev, and generic RHEL
+creation, including guests with a different image. Existing VMs and Windows
+guests stay unchanged.
+
+Stage 20 uses the base hostname before the first AAP assignment. The
+first assigned AAP deployment after a rebuild adds its version to the
+hypervisor short hostname, for example `example-v06`. Later assignments
+and repeat base configuration keep this name. The DNS record, fully
+qualified name and inventory host stay stable. Run
+`ansible-playbook -i localhost, tests/check-hypervisor-hostname.yml`
+to check the selection logic offline. On the rebuilt host, check
+`hostname -s` and name resolution before and after a later assignment.
+
+For an offline check, run the following as a non-root user with Bash,
+OpenSSH, util-linux and Ansible installed. The first check uses temporary
+keys and exits on any unexpected result. The inventory check expects one
+rescued owner refusal and no failed hosts.
+
+```sh
+bash tests/check-rhel-vm-key.sh
+ansible-playbook -i localhost, tests/check-vm-deploy.yml
+ansible-playbook -i localhost, tests/check-vm-deploy.yml -e deploy_vm_name=aap27-v02
+```
+
+Live verification remains pending. On an authorized disposable guest, check
+SSH as the VM automation user from the selected hypervisor account with
+`ssh -o IdentitiesOnly=yes -i ~/.ssh/ansible-id_ed25519 <user>@<guest> id -un`.
+Expect the guest login name. Verify the normal automation login separately.
+Repeat deployment and confirm that the key fingerprint stays the same.
+
 ## TRA service account
 
-Use private configuration 1.19.1 and Setup 0.8.1 together for new guests.
-The protected profile and the dedicated CCNG inventory must both select
-the shared TRA service account `ccng` and its workspace under `/home/ccng`.
+Use Setup 0.9.0 with the protected administrator settings for new guests.
+Private configuration 1.19.1 alone lacks those settings. The protected
+profile and the dedicated CCNG inventory must select the same service
+account and workspace.
 The SSH user remains separate. Update the use case definitions before launch.
 A stale account stops deployment. Existing services and user data require
 a separate migration. This branch has no live deployment results.
