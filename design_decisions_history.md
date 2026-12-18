@@ -11,7 +11,8 @@ configuration supplies the inventory variables to later jobs. TRA-dev
 checks the profile and CCNG inventory against the protected service owner.
 Synthetic checks cover the encrypted loader, profile and conflict guards.
 Live inventory sync, new guest access and standalone integration still need
-verification. Publication and the implementation commit ID are pending.
+verification. Implementation `2156609121def1cbe519c0ef3b4d67f4c2b08231` was verified
+on the isolated `tra-ssh-access-wx3i` branch.
 
 ## Add hypervisor access when creating RHEL guests — recorded 2026-12-18 08:42 CET
 
