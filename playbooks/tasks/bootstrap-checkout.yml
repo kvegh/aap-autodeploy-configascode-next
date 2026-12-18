@@ -8,7 +8,7 @@
     get_attributes: false
   loop:
     - {path: credentials/all_creds.yml, kind: isreg}
-    - {path: bootstrap-image.yml, kind: isreg}
+    - {path: inventory/group_vars/all/images.yml, kind: isreg}
     - {path: aap-config, kind: isdir}
     - {path: aap-content/base, kind: isdir}
     - {path: aap-content/usecase-deployer, kind: isdir}

@@ -6,9 +6,27 @@
   tasks:
     - name: Load the private archive pin
       ansible.builtin.include_vars:
-        file: "{{ cac_repository_path }}/bootstrap-image.yml"
-        name: bootstrap_image
+        file: "{{ cac_repository_path }}/inventory/group_vars/all/images.yml"
+        name: bootstrap_images
       no_log: true
+      tags: [pin]
+
+    - name: Require one shared execution archive and unique hypervisor destinations
+      ansible.builtin.assert:
+        that:
+          - archive.tag is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+          - archive.sha256 is match('^[0-9a-f]{64}$')
+          - archive.remote.endswith('.tar')
+          - archive.dest.startswith('/opt/images/') and archive.dest.endswith('.tar')
+          - downloads | select('equalto', archive) | list | length == 1
+          - downloads | map(attribute='dest') | unique | length == downloads | length
+        quiet: true
+      vars:
+        archive: "{{ bootstrap_images.aap_drive_ee }}"
+        downloads: "{{ bootstrap_images.images_download }}"
+        aap_installer_bundle: /opt/images/fixture-installer.tar.gz
+      no_log: true
+      tags: [pin]
 
     - name: Read the Base image without credentials
       ansible.builtin.include_vars:
@@ -17,6 +35,7 @@
     - name: Verify the exact archive used to seed Hub
       vars:
         vm_fqdn: bootstrap.example.invalid
+        bootstrap_image: "{{ bootstrap_images.aap_drive_ee }}"
         image_expected: "{{ controller_execution_environments[0].image.split('@') | last }}"
         image_dir: "{{ test_dir.path }}/image"
       block:

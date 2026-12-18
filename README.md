@@ -1,6 +1,6 @@
 # AAP AutoDeploy, Configuration as Code (lean rewrite)
 
-Version **1.23.0** is in development. We are porting AutoDeploy stage by
+Version **1.24.0** is in development. We are porting AutoDeploy stage by
 stage. Environment-specific configuration lives in the private companion
 repository `aap-autodeploy-configascode-next-secrets`. Decisions and their
 reasons: [design_decisions_history.md](design_decisions_history.md).
@@ -948,7 +948,9 @@ The CLI runner needs [Skopeo](https://github.com/containers/skopeo/blob/main/doc
 and [rclone](https://rclone.org/commands/rclone_version/) on its PATH.
 A normal run checks both executables before downloading the private
 configuration or issuing tokens. Check mode skips the executables. The
-private repository must contain `bootstrap-image.yml` at its root.
+private inventory supplies the archive in `inventory/group_vars/all/images.yml`.
+Stage 22 downloads it once per hypervisor and checks the existing file on
+every run. Use the paired private revision with this runtime.
 See [image preparation and verification](docs/bootstrap-image.md).
 Managed installations retain the normal upstream sync. Both paths use the
 same global default, Hub collection sync, Base projects and shared jobs.

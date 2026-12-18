@@ -1,5 +1,18 @@
 # Design decisions history
 
+## Share the execution image with the hypervisor download — recorded 2026-12-18 07:10 CET
+
+The user selected Google Drive for both installation paths. Reuse the
+hypervisor download list and its existing missing-file and checksum checks.
+A single private inventory definition supplies the archive, version and
+checksum for both paths. This avoids separate pins and repeated downloads
+on one hypervisor. A damaged copy stops the job.
+
+Version 1.24.0 stages the archive and keeps the standalone import. Staging
+alone cannot populate a managed Hub. The managed import and removal of
+the existing upstream dependency are separate from this download change.
+No live transfer or installation is implied.
+
 ## Direct access to the temporary VM and TRA-dev controller selection — recorded 2026-12-18 06:59 CET
 
 The user confirmed direct SSH and HTTPS access by the existing VM name.

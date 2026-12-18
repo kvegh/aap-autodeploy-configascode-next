@@ -3,12 +3,13 @@
 # cannot import a Drive archive. See docs/bootstrap-image.md for the transfer.
 - name: Read the private Drive location and archive checksum
   ansible.builtin.include_vars:
-    file: "{{ cac_scratch.path }}/bootstrap-image.yml"
-    name: bootstrap_image
+    file: "{{ cac_scratch.path }}/inventory/group_vars/all/images.yml"
+    name: bootstrap_images
   no_log: true
 
 - name: Verify the first AAP's job image
   vars:
+    bootstrap_image: "{{ bootstrap_images.aap_drive_ee }}"
     image_expected: "{{ controller_execution_environments[0].image.split('@') | last }}"
     image_ref: "docker://{{ vm_fqdn }}/ee-proj-aap-cac:{{ bootstrap_image.tag }}"
     image_auth: "{{ image_scratch.path }}/auth.json"

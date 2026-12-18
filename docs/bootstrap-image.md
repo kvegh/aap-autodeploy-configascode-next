@@ -14,8 +14,12 @@ on a command line.
 
 ## Transfer and repeat runs
 
-The private checkout supplies `bootstrap-image.yml` with `remote`, `tag`
-and `sha256`. The Base environment definition supplies the expected manifest
+The private inventory file `inventory/group_vars/all/images.yml` supplies
+`aap_drive_ee` with `remote`, `dest`, `tag` and `sha256`. It also supplies
+that same entry to `images_download`. Stage 22 skips present files and
+checks the checksum on each run. A mismatch stops the job. The temporary
+first AAP still downloads directly because it needs no hypervisor.
+Managed Hub import from the staged file remains pending. The Base environment definition supplies the expected manifest
 digest. Use a tar archive of a Skopeo directory with the original compressed
 layers. Exporting a local container store can change the manifest.
 
@@ -37,7 +41,9 @@ replace an existing tag with different content.
 
 ## Offline check
 
-Run with a local copy of the exact archive and its matching private checkout.
+To check the shared pin and download list without an archive, run
+`ansible-playbook -i localhost, tests/check-bootstrap-image.yml --tags pin -e cac_repository_path=/private/checkout`.
+For the full check, use a local copy of the exact archive and its matching private checkout.
 
 ```sh
 ansible-playbook -i localhost, tests/check-bootstrap-image.yml \
