@@ -1,6 +1,7 @@
 # Design decisions history
 
 ## Align standalone verification with the shared Base jobs — 2026-12-18 08:14 CET
+Implementation 01bb208e060b432dc5598611120861636b2092bf verified on the isolated standalone-bootstrap-jpyi branch.
 
 The approved DNS and HTTPS jobs belong to Base. Standalone 1.24.1
 provides both jobs for managed targets. Neither runs on the temporary
